@@ -39,28 +39,9 @@ jobs:
         run: gradle wrapper --gradle-version 8.7
 
       - name: Build debug APK
-        id: build
-        continue-on-error: true
-        run: |
-          ./gradlew assembleDebug --stacktrace > build-output.log 2>&1
-          echo "GRADLE_EXIT_CODE=$?" >> build-output.log
-          tail -n 40 build-output.log
-
-      - name: Commit build log to repo (debug aid)
-        if: steps.build.outcome == 'failure'
-        run: |
-          mkdir -p ci-logs
-          grep -E "^e: |FAILED|What went wrong|Could not|error:" build-output.log > ci-logs/build.log 2>/dev/null || true
-          echo "----- tail -----" >> ci-logs/build.log
-          tail -n 60 build-output.log >> ci-logs/build.log 2>/dev/null || echo "no build log" >> ci-logs/build.log
-          git config user.name "github-actions"
-          git config user.email "github-actions@github.com"
-          git add ci-logs/build.log
-          git commit -m "ci: build log" || true
-          git push origin HEAD:${{ github.ref_name }} || true
+        run: ./gradlew assembleDebug --stacktrace
 
       - name: Upload APK as workflow artifact
-        if: steps.build.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: app-debug
@@ -68,7 +49,6 @@ jobs:
           retention-days: 90
 
       - name: Publish APK to the "latest-apk" release
-        if: steps.build.outcome == 'success'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest-apk

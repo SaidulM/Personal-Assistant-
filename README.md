@@ -37,6 +37,16 @@ never baked into the app.
 | Key handling | Keys are attached to requests at runtime only; the APK contains **zero** hardcoded keys. |
 | Key rotation | On 401/403 the next saved key for that provider is tried automatically. |
 
+## Download the APK (no build needed)
+
+Every push to `main` (or this branch) automatically builds a debug APK with
+GitHub Actions and publishes it to the **`latest-apk`** release:
+
+👉 **https://github.com/SaidulM/Personal-Assistant-/releases/tag/latest-apk**
+
+Download `app-debug.apk`, copy it to your phone (Android 11+), and install it.
+You can also find it under **Actions → latest run → Artifacts**.
+
 ## Build & run
 
 1. Open this folder in **Android Studio** (Ladybug or newer) and let it sync.
