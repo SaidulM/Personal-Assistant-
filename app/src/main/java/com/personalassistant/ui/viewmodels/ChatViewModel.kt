@@ -49,6 +49,8 @@ class ChatViewModel(
 
     private var sendJob: Job? = null
     private var wakeJob: Job? = null
+    private var chatVisible = false
+    private var wakeEnabled = false
 
     init {
         viewModelScope.launch {
@@ -79,7 +81,8 @@ class ChatViewModel(
                     isWakeListening = wakeEnabled
                 )
                 refreshProviderInfo()
-                if (wakeEnabled) startWakeWordLoop() else stopWakeWordLoop()
+                this@ChatViewModel.wakeEnabled = wakeEnabled
+                updateWakeListening()
             }
         }
 
@@ -112,6 +115,19 @@ class ChatViewModel(
             modelName = model?.displayName ?: "",
             isModelFree = model?.isFree ?: false
         )
+    }
+
+    fun setChatVisible(visible: Boolean, microphoneGranted: Boolean = false) {
+        chatVisible = visible && microphoneGranted
+        if (visible) viewModelScope.launch { refreshProviderInfo() }
+        if (!visible) stopTranscribing()
+        updateWakeListening()
+    }
+
+    private fun updateWakeListening() {
+        if (wakeEnabled && chatVisible && !_state.value.isListening) startWakeWordLoop()
+        else stopWakeWordLoop()
+        _state.value = _state.value.copy(isWakeListening = wakeEnabled && chatVisible)
     }
 
     // -----------------------------------------------------------------------
@@ -211,6 +227,7 @@ class ChatViewModel(
         onError: (String) -> Unit
     ) {
         viewModelScope.launch {
+            stopWakeWordLoop()
             val lang = prefs.sttLanguage.first()
             _state.value = _state.value.copy(isListening = true, partialTranscript = "")
             voice.startListening(
@@ -218,10 +235,12 @@ class ChatViewModel(
                 onResult = { text ->
                     _state.value = _state.value.copy(isListening = false, partialTranscript = "")
                     onText(text)
+                    updateWakeListening()
                 },
                 onError = { message ->
                     _state.value = _state.value.copy(isListening = false, partialTranscript = "")
                     onError(message)
+                    updateWakeListening()
                 },
                 onPartial = { partial ->
                     _state.value = _state.value.copy(partialTranscript = partial)
@@ -233,6 +252,7 @@ class ChatViewModel(
     fun stopTranscribing() {
         voice.stop()
         _state.value = _state.value.copy(isListening = false, partialTranscript = "")
+        updateWakeListening()
     }
 
     // -----------------------------------------------------------------------
@@ -247,7 +267,9 @@ class ChatViewModel(
                 val heard = listenOnce()
                 if (heard != null && heard.contains(_state.value.agentName, ignoreCase = true)) {
                     _state.value = _state.value.copy(wakeWordActive = true)
-                    val query = listenOnce()
+                    val position = heard.indexOf(_state.value.agentName, ignoreCase = true)
+                    val suffix = heard.substring(position + _state.value.agentName.length).trim(' ', ',', '.', '!')
+                    val query = suffix.ifBlank { listenOnce().orEmpty() }
                     _state.value = _state.value.copy(wakeWordActive = false)
                     if (!query.isNullOrBlank()) {
                         val clean = query.replace(
@@ -288,7 +310,7 @@ class ChatViewModel(
     override fun onCleared() {
         super.onCleared()
         voice.stop()
-        speaker.shutdown()
+        speaker.stop()
     }
 
     companion object {

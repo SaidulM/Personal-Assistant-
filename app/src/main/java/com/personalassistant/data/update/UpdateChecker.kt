@@ -98,9 +98,10 @@ class UpdateChecker(private val context: Context) {
     }
 
     private fun isNewer(candidate: String, current: String): Boolean {
+        if (!candidate.matches(Regex("[0-9]+(\\.[0-9]+)*"))) return false
         val c = candidate.split(".").mapNotNull { it.toIntOrNull() }
         val cur = current.split(".").mapNotNull { it.toIntOrNull() }
-        if (c.isEmpty() || cur.isEmpty()) return candidate != current
+        if (c.isEmpty() || cur.isEmpty()) return false
         val len = maxOf(c.size, cur.size)
         for (i in 0 until len) {
             val a = c.getOrElse(i) { 0 }

@@ -40,11 +40,11 @@ class Speaker(context: Context) {
         // Strip markdown-ish characters so TTS sounds natural.
         val clean = text.replace(Regex("[#*_`>\\[\\](){}|]"), " ")
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(id: String?) = onStart?.invoke()
-            override fun onDone(id: String?) = onDone?.invoke()
-            override fun onError(id: String?) = onDone?.invoke()
+            override fun onStart(id: String?) { onStart?.invoke() }
+            override fun onDone(id: String?) { onDone?.invoke() }
+            override fun onError(id: String?) { onDone?.invoke() }
         })
-        tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "assistant")
+        if (tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "assistant") != TextToSpeech.SUCCESS) onDone?.invoke()
     }
 
     fun stop() {

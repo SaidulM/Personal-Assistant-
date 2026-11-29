@@ -64,7 +64,7 @@ class MemoryManager(
         }
 
         // Recent messages, chunk-aligned: keep whole chunks verbatim.
-        val recent = db.messageDao().recentForSession(sessionId, bufferSize).reversed()
+        val recent = db.messageDao().forSessionOnce(sessionId).drop(sessionState?.summarizedCount ?: 0)
         val messages = mutableListOf(ChatMessageDto("system", systemText))
         messages += recent.map { ChatMessageDto(it.role, it.content) }
         return messages
@@ -82,10 +82,11 @@ class MemoryManager(
 
         // Keep the last [bufferSize] messages verbatim; summarize the rest in chunks.
         val foldCount = total - bufferSize
-        if (foldCount <= already) return
+        if (foldCount - already < CHUNK_SIZE) return
 
         val all = db.messageDao().forSessionOnce(sessionId)
-        val toFold = all.take(foldCount)
+        val target = already + ((foldCount - already) / CHUNK_SIZE) * CHUNK_SIZE
+        val toFold = all.subList(already.coerceAtMost(all.size), target.coerceAtMost(all.size))
         if (toFold.isEmpty()) return
 
         // Chunk the foldable history to keep each summarization call small.
@@ -114,7 +115,7 @@ class MemoryManager(
         )
 
         db.memoryStateDao().save(
-            state.copy(summary = merged, summarizedCount = foldCount)
+            state.copy(summary = merged, summarizedCount = target)
         )
     }
 

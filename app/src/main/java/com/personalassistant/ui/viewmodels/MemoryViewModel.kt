@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 data class MemoryUiState(
@@ -43,23 +44,20 @@ class MemoryViewModel(
                 prefs.bufferSize
             ) { sessions, activeId, bufferSize ->
                 Triple(sessions, activeId, bufferSize)
-            }.collect { (sessions, activeId, bufferSize) ->
+            }.collectLatest { (sessions, activeId, bufferSize) ->
                 val sessionId = if (activeId != 0L) activeId else (sessions.firstOrNull()?.id ?: 0L)
-                val sessionFacts = if (sessionId != 0L) db.memoryFactDao().forSessionOnce(sessionId) else emptyList()
-                val sessionSummary = db.memoryStateDao().get(sessionId)?.summary ?: ""
-                val globalFacts = db.memoryFactDao().globalOnce()
-                val globalSummary = db.memoryStateDao().get(MemoryManager.GLOBAL_SESSION)?.summary ?: ""
-                val count = if (sessionId != 0L) db.messageDao().countForSession(sessionId) else 0
-                _state.value = _state.value.copy(
-                    sessions = sessions,
-                    activeSessionId = sessionId,
-                    sessionFacts = sessionFacts,
-                    sessionSummary = sessionSummary,
-                    globalFacts = globalFacts,
-                    globalSummary = globalSummary,
-                    bufferSize = bufferSize,
-                    messageCount = count
-                )
+                combine(
+                    db.memoryFactDao().forSession(sessionId),
+                    db.memoryStateDao().observe(sessionId),
+                    db.memoryFactDao().global(),
+                    db.memoryStateDao().observe(MemoryManager.GLOBAL_SESSION),
+                    db.messageDao().forSession(sessionId)
+                ) { sessionFacts, sessionSummary, globalFacts, globalSummary, messages ->
+                    MemoryUiState(sessions = sessions, activeSessionId = sessionId,
+                        sessionFacts = sessionFacts, sessionSummary = sessionSummary?.summary.orEmpty(),
+                        globalFacts = globalFacts, globalSummary = globalSummary?.summary.orEmpty(),
+                        bufferSize = bufferSize, messageCount = messages.size)
+                }.collect { _state.value = it }
             }
         }
     }

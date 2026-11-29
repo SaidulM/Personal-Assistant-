@@ -71,7 +71,7 @@ class AppPreferences(private val context: Context) {
 
     /** Translate Bengali <-> English around the AI call for better reasoning. */
     val translationEnabled: Flow<Boolean> = context.dataStore.data.map {
-        it[TRANSLATION] ?: true
+        it[TRANSLATION] ?: false
     }
 
     val autoUpdateEnabled: Flow<Boolean> = context.dataStore.data.map {

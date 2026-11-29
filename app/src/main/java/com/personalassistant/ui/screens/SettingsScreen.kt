@@ -113,8 +113,8 @@ fun SettingsScreen() {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Wake-word listening")
                             Text(
-                                "Mic stays on and waits for you to say \"${state.agentName}\". " +
-                                    "Then speak your question.",
+                                "While the chat screen is open and microphone permission is granted, " +
+                                    "listen for \"${state.agentName}\". Recognition availability varies by device.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -150,7 +150,7 @@ fun SettingsScreen() {
                     Text("Languages", style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.height(8.dp))
 
-                    Text("App interface", style = MaterialTheme.typography.labelLarge)
+                    Text("App interface (navigation labels; other screens are in English)", style = MaterialTheme.typography.labelLarge)
                     uiLanguages.forEach { option ->
                         LanguageRow(
                             label = option.label,
@@ -187,9 +187,8 @@ fun SettingsScreen() {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Translate Bengali ↔ English")
                             Text(
-                                "Your Bengali messages are translated to English for the AI " +
-                                    "(better reasoning), and replies are translated back to " +
-                                    "Bengali for you.",
+                                "Sends messages and replies to the third-party MyMemory translation service. " +
+                                    "Do not enable for sensitive text. Requires internet; the English stream is shown until translation finishes.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -274,7 +273,7 @@ fun SettingsScreen() {
             }
 
             Text(
-                "Personal Assistant v2.0 · Android 11+ · Made for private, on-device AI chat.",
+                "Personal Assistant v2.0 · Android 11+ · AI requests are sent to your selected provider.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

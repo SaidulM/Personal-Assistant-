@@ -89,7 +89,7 @@ class ChatRepository(
             // No explicit choice -> best FREE model (falls back to best overall).
             provider.defaultModel()
         } else {
-            provider.modelById(selected) ?: provider.defaultModel()
+            provider.modelById(selected) ?: ModelInfo(selected, selected, isFree = false)
         }
     }
 
@@ -164,11 +164,12 @@ class ChatRepository(
 
         // 7) Update memory (best-effort, never blocks the reply).
         try {
+            val before = db.memoryStateDao().get(sessionId)?.summarizedCount ?: 0
             memory.maybeSummarizeSession(sessionId) { prompt ->
                 summarizeCall(provider, model.id, keys, prompt)
             }
-            memory.refreshGlobalSummary { prompt ->
-                summarizeCall(provider, model.id, keys, prompt)
+            if ((db.memoryStateDao().get(sessionId)?.summarizedCount ?: 0) > before) {
+                memory.refreshGlobalSummary { prompt -> summarizeCall(provider, model.id, keys, prompt) }
             }
         } catch (_: Exception) {
             // Memory refresh is optional — ignore failures silently.

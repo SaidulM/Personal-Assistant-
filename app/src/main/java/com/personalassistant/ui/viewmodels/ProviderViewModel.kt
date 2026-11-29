@@ -84,7 +84,8 @@ class ProviderViewModel(
         viewModelScope.launch {
             val ok = client.validateKey(current.provider, key)
             update(providerId) {
-                it.copy(checkState = if (ok) CheckState.Valid else CheckState.Invalid)
+                if (it.keyInput.trim() != key || it.checkState != CheckState.Checking) it
+                else it.copy(checkState = if (ok) CheckState.Valid else CheckState.Invalid)
             }
         }
     }

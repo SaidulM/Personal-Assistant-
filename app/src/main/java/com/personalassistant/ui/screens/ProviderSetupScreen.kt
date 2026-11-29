@@ -230,7 +230,7 @@ private fun ProviderCard(
                                 tint = Color.Red
                             )
                             Spacer(Modifier.width(4.dp))
-                            Text("Key rejected. Check and try again.", color = Color.Red)
+                            Text("Key check failed. Check the key, network and provider access.", color = Color.Red)
                         }
                     }
                 } else {
@@ -255,14 +255,14 @@ private fun ProviderCard(
                     Spacer(Modifier.height(12.dp))
                     Text("Model", style = MaterialTheme.typography.titleSmall)
                     ModelRow(
-                        label = "Auto — best free (${provider.defaultModel().displayName})",
+                        label = "Auto — ${if (provider.bestFreeModel() != null) "free" else "default, may be paid"} (${provider.defaultModel().displayName})",
                         selected = state.selectedModelId == AppPreferences.AUTO,
                         onClick = { onSelectModel(AppPreferences.AUTO) }
                     )
                     state.displayModels().forEach { model ->
                         ModelRow(
                             label = model.displayName,
-                            isFree = model.isFree,
+                            isFree = if (provider.models.any { it.id == model.id }) model.isFree else null,
                             contextWindow = model.contextWindow,
                             selected = state.selectedModelId == model.id,
                             onClick = { onSelectModel(model.id) }

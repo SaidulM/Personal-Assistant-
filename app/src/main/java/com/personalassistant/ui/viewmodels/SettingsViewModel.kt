@@ -19,7 +19,7 @@ data class SettingsUiState(
     val uiLanguage: String = "en",
     val chatLanguage: String = "auto",
     val sttLanguage: String = "bn-IN",
-    val translationEnabled: Boolean = true,
+    val translationEnabled: Boolean = false,
     val autoUpdateEnabled: Boolean = true,
     val configuredKeyCount: Int = 0
 )

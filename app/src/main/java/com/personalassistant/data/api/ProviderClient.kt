@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.channels.trySendBlocking
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -90,7 +91,7 @@ class ProviderClient {
                 ).toRequestBody(jsonMedia)
                 val builder = Request.Builder().url(url).post(body)
                 applyAuth(builder, provider, apiKey)
-                http.newCall(builder.build()).execute().use { it.isSuccessful || it.code == 400 }
+                http.newCall(builder.build()).execute().use { it.isSuccessful }
             } else {
                 val url = provider.baseUrl.trimEnd('/') + "/chat/completions"
                 val body = gson.toJson(
@@ -101,7 +102,7 @@ class ProviderClient {
                 ).toRequestBody(jsonMedia)
                 val builder = Request.Builder().url(url).post(body)
                 applyAuth(builder, provider, apiKey)
-                http.newCall(builder.build()).execute().use { it.isSuccessful || it.code == 400 }
+                http.newCall(builder.build()).execute().use { it.isSuccessful }
             }
         } catch (_: Exception) {
             false
@@ -241,7 +242,7 @@ class ProviderClient {
                     } else {
                         parseOpenAiChunk(data)
                     }
-                    if (chunk.isNotEmpty()) trySend(chunk)
+                    if (chunk.isNotEmpty()) trySendBlocking(chunk).getOrThrow()
                 }
             }
             close()

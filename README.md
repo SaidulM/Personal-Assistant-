@@ -1,94 +1,48 @@
 # Personal Assistant
 
-A private, ChatGPT-style AI chat app for **Android 11+** (API 30+). Type messages or
-speak — your voice is transcribed on-device and sent as text. Bring your own API keys
-from any provider (free or paid); keys are stored **encrypted on the device** and are
-never baked into the app.
+Android 11+ AI chat with encrypted API-key storage. Chat and summaries are stored on
+the device; the AI provider receives the context needed to answer. Model availability,
+pricing and free-tier quotas change: check the provider before use.
 
-## Features
+## Features and important limits
 
-- **Text chat + voice transcription** — mic button uses Android speech recognition to
-  turn speech into editable text before sending.
-- **Wake word** — set the agent's name (Settings). With wake-word listening on, the mic
-  waits for that name, then captures your question and answers automatically.
-- **12 providers, free + paid** — OpenAI, Anthropic (Claude), Google Gemini, Groq,
-  OpenRouter, Together AI, Mistral, DeepSeek, xAI (Grok), Cohere, Hugging Face, and
-  local Ollama. Every model is labelled **FREE** or **PAID**.
-- **Check → Save → Pick model flow** — paste a key, tap *Check* (it is verified against
-  the provider), then *Save* appears. After saving, choose a model — or leave it on
-  **Auto (best model)**. You can also switch provider/model from the chat screen.
-- **Multiple keys per provider** — save several keys; if one is rejected, the app
-  automatically rotates to the next.
-- **Editable memory** — LangChain-style *ConversationSummaryBufferMemory*: recent
-  messages are kept verbatim, older ones are folded into a rolling summary, plus
-  long-term facts you can add/edit/delete in the Memory tab.
-- **Optional read-aloud** — text-to-speech for replies.
-- **Security hardening** — see below.
+- Type, dictate, or use the Live voice screen (Android speech recognition and TTS).
+  Bengali recognition and TTS depend on the device's installed services, language
+  packs and connectivity. Wake-word listening is active only while the chat screen
+  is open and microphone permission is granted; it is not a background hotword service.
+- Save multiple provider keys through Check → Save. Auto prefers a catalogued free
+  model where available and otherwise uses the provider's default, which may be paid.
+  Catalogued free/paid labels are estimates, not a billing guarantee. Discovered model
+  pricing is unknown. Provider APIs and model identifiers can change.
+- History and editable per-chat/global summaries use Room. Older messages are folded
+  into chunks by the selected model, which makes additional API calls; this is a
+  lightweight LangChain-style implementation, **not the LangChain library**. Summaries
+  can omit details and do not guarantee perfect recall or lower rate-limit use.
+- Optional Bengali translation sends text to the third-party MyMemory service as well
+  as the AI provider. It is off by default. Avoid using it for sensitive text. The
+  English response streams first and is replaced by the Bengali translation afterward;
+  if translation fails, the original remains. Currently only navigation labels are
+  localized to Bengali; other UI text is in English.
+- The updater checks GitHub's latest **published, non-prerelease** numeric version tag
+  and offers its APK for download; Android requires user confirmation to install. The
+  existing `latest-apk` is a debug prerelease and is not a versioned production release.
+  Android only permits upgrades signed with the same signing key. CI debug keys are
+  ephemeral, so production updates require a consistently signed release APK.
 
-## Security model
+## Security and privacy
 
-| Layer | What it does |
-|---|---|
-| `SecureKeyStore` | API keys live in **EncryptedSharedPreferences** (AES-256-GCM, key in Android Keystore). Never plain text. |
-| Backup rules | Keys are **excluded from cloud backup / device transfer**. |
-| Network config | **HTTPS only**; plain HTTP is allowed solely to `localhost` / `10.0.2.2` (local Ollama). |
-| Logging | No key is ever logged; release builds **strip all `Log` calls** via ProGuard. |
-| Release build | R8 obfuscation + resource shrinking enabled. |
-| Key handling | Keys are attached to requests at runtime only; the APK contains **zero** hardcoded keys. |
-| Key rotation | On 401/403 the next saved key for that provider is tried automatically. |
+API keys are encrypted using Android Keystore-backed EncryptedSharedPreferences and
+excluded from backup. They are sent to the chosen provider to authenticate requests;
+no storage or app can guarantee protection against a compromised device. Chat history
+and memory are stored in the app's local Room database and are not end-to-end encrypted.
+Android recognition may send audio to its speech service. Read the relevant providers'
+privacy policies before sending sensitive data.
 
-## Download the APK (no build needed)
+## Build
 
-Every push to `main` (or this branch) automatically builds a debug APK with
-GitHub Actions and publishes it to the **`latest-apk`** release:
+Open in Android Studio (JDK 17, Android SDK 34). If the Gradle wrapper is absent,
+run `gradle wrapper --gradle-version 8.7`, then `./gradlew assembleDebug`. CI builds
+branch APKs as workflow artifacts; only main publishes the debug `latest-apk` asset.
+That existing debug APK may be an older build and is not a verified v2 release.
 
-👉 **https://github.com/SaidulM/Personal-Assistant-/releases/tag/latest-apk**
-
-Download `app-debug.apk`, copy it to your phone (Android 11+), and install it.
-You can also find it under **Actions → latest run → Artifacts**.
-
-## Build & run
-
-1. Open this folder in **Android Studio** (Ladybug or newer) and let it sync.
-   - If you use the CLI instead, first run `gradle wrapper --gradle-version 8.7`
-     to generate the wrapper, then `./gradlew assembleDebug`.
-2. Run on a device/emulator with **Android 11 (API 30) or higher**.
-3. Open the **Providers** tab, expand a provider, paste your API key, tap **Check**,
-   then **Save**, pick a model (or keep *Auto*), and start chatting.
-
-> No API keys are included in this repository. Get your own from each provider's
-> dashboard (links are shown in the app next to every provider).
-
-## Project structure
-
-```
-app/src/main/java/com/personalassistant/
-├── MainActivity.kt                  # single-activity Compose app
-├── PersonalAssistantApp.kt          # manual DI container
-├── data/
-│   ├── api/
-│   │   ├── ProviderCatalog.kt       # all providers + models (FREE/PAID, best model)
-│   │   ├── ProviderClient.kt        # HTTP calls, key validation, error mapping
-│   │   ├── ApiModels.kt             # request/response DTOs
-│   │   └── ChatRepository.kt        # orchestration + key rotation
-│   ├── prefs/
-│   │   ├── SecureKeyStore.kt        # encrypted API-key storage
-│   │   └── AppPreferences.kt        # non-sensitive settings (DataStore)
-│   ├── db/AppDatabase.kt            # Room: messages, facts, summary
-│   └── memory/MemoryManager.kt      # summary-buffer memory
-└── ui/
-    ├── navigation/AppNav.kt         # bottom-bar navigation
-    ├── screens/                     # Chat, Providers, Memory, Settings
-    ├── viewmodels/                  # one ViewModel per screen
-    └── voice/                       # SpeechRecognizer transcription + TTS
-```
-
-## Extending
-
-- **Add a provider**: add one entry to `ProviderCatalog.providers` (base URL, auth
-  style, models with `isFree`, and `bestModelId`). The UI builds itself from the list.
-  Any OpenAI-compatible endpoint works with `AuthStyle.BEARER`; use `AuthStyle.ANTHROPIC`
-  for Anthropic-style APIs.
-- **Add a screen**: create the composable + ViewModel, then add a tab in `AppNav.kt`.
-- **Memory tuning**: buffer size and summary behaviour live in `MemoryManager` and the
-  Memory tab.
+Add providers in `ProviderCatalog.kt` and provider protocols in `ProviderClient.kt`.

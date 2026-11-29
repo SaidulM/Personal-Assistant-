@@ -48,6 +48,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -105,10 +106,16 @@ fun ChatScreen(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
+            viewModel.setChatVisible(true, true)
             startTranscription()
         } else {
             scope.launch { snackbar.showSnackbar("Microphone permission is needed for voice input.") }
         }
+    }
+
+    DisposableEffect(Unit) {
+        viewModel.setChatVisible(true, ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+        onDispose { viewModel.setChatVisible(false) }
     }
 
     LaunchedEffect(state.error) {
@@ -175,7 +182,8 @@ fun ChatScreen(
                     val granted = ContextCompat.checkSelfPermission(
                         context, Manifest.permission.RECORD_AUDIO
                     ) == PackageManager.PERMISSION_GRANTED
-                    if (granted) startTranscription() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                    if (state.isListening) viewModel.stopTranscribing()
+                    else if (granted) startTranscription() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
                 },
                 onSend = {
                     viewModel.send(input)
@@ -396,7 +404,7 @@ private fun ModelPickerMenu(onDismiss: () -> Unit, onPick: (String, String) -> U
             )
             DropdownMenuItem(
                 text = {
-                    Text("Auto — best free (${provider.defaultModel().displayName})")
+                    Text("Auto — ${if (provider.bestFreeModel() != null) "free" else "default, may be paid"} (${provider.defaultModel().displayName})")
                 },
                 trailingIcon = { Icon(Icons.Default.Check, contentDescription = null) },
                 onClick = { onPick(provider.id, AppPreferences.AUTO) }

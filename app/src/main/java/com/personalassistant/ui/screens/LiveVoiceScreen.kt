@@ -38,6 +38,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -91,6 +92,8 @@ fun LiveVoiceScreen(onBack: () -> Unit) {
             scope.launch { snackbar.showSnackbar("Microphone permission is needed for live voice.") }
         }
     }
+
+    DisposableEffect(Unit) { onDispose { viewModel.stop() } }
 
     LaunchedEffect(state.error) {
         state.error?.let {

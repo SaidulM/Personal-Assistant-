@@ -109,8 +109,8 @@ class LiveVoiceViewModel(
                 continue
             }
 
-            // 3) Speak.
-            _state.value = _state.value.copy(liveState = LiveState.Speaking)
+            // 3) Speak and show the final translated reply, if any.
+            _state.value = _state.value.copy(liveState = LiveState.Speaking, aiSubtitle = reply)
             speakAndWait(reply)
             if (!running) break
         }
@@ -137,13 +137,8 @@ class LiveVoiceViewModel(
     }
 
     private suspend fun speakAndWait(text: String) {
+        val chatLang = prefs.chatLanguage.first()
         kotlinx.coroutines.suspendCancellableCoroutine<Unit> { cont ->
-            // Set TTS language to match the chat language.
-            val chatLang = try {
-                prefs.chatLanguage.first()
-            } catch (_: Exception) {
-                "auto"
-            }
             speaker.setLanguage(
                 if (chatLang == "bn") Locale("bn", "IN") else Locale.getDefault()
             )
@@ -155,7 +150,7 @@ class LiveVoiceViewModel(
                 },
                 onDone = {
                     _state.value = _state.value.copy(micLevel = 0f)
-                    if (!cont.isCompleted) cont.resume(Unit)
+                    if (!cont.isCompleted) cont.resume(Unit) {}
                 }
             )
             cont.invokeOnCancellation { speaker.stop() }
