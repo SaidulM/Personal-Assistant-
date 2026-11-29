@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -101,6 +102,7 @@ class MainActivity : ComponentActivity() {
                         baseContext.createConfigurationContext(config)
                     }
                     CompositionLocalProvider(LocalContext provides localizedContext,
+                        LocalActivityResultRegistryOwner provides this@MainActivity,
                         LocalConfiguration provides localizedContext.resources.configuration) {
                         AppNav()
                     }
