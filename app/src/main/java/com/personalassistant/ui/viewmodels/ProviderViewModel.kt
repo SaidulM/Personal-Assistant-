@@ -104,18 +104,7 @@ class ProviderViewModel(
         refresh()
         fetchLiveModels(providerId, key)
 
-        // Auto-select the best free model if nothing is selected yet.
-        viewModelScope.launch {
-            val selected = prefs.selectedModel(providerId)
-            if (selected == AppPreferences.AUTO) {
-                val provider = current.provider
-                val bestFree = provider.bestFreeModel()
-                if (bestFree != null) {
-                    prefs.setSelectedModel(providerId, bestFree.id)
-                    update(providerId) { it.copy(selectedModelId = bestFree.id) }
-                }
-            }
-        }
+
     }
 
     /** Fetches the provider's live model list for the model picker. */
@@ -143,6 +132,11 @@ class ProviderViewModel(
                 update(providerId) { it.copy(checkState = CheckState.Invalid) }
             }
         }
+    }
+
+    fun moveKey(providerId: String, from: Int, to: Int) {
+        keyStore.moveKey(providerId, from, to)
+        refresh()
     }
 
     fun removeKey(providerId: String, key: String) {

@@ -1,0 +1,45 @@
+package com.personalassistant.data
+
+import com.personalassistant.data.api.*
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.runTest
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.Assert.*
+import org.junit.Test
+
+class ProviderClientTest {
+    private fun provider(url: String) = Provider(
+        id = "test", name = "Test", description = "test", baseUrl = url,
+        authStyle = AuthStyle.BEARER, models = listOf(ModelInfo("model", "Model", true)),
+        bestModelId = "model", keyHint = "", keyHelpUrl = ""
+    )
+    @Test fun streamingUsesCorrectAuthAndParsesTokens() = runTest {
+        val server = MockWebServer()
+        server.start()
+        try {
+            server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody(
+                "data: {\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\n" +
+                "data: {\"choices\":[{\"delta\":{\"content\":\" world\"}}]}\n\n" +
+                "data: [DONE]\n\n"))
+            val chunks = ProviderClient().streamChat(provider(server.url("/v1").toString()), "model", "secret",
+                listOf(ChatMessageDto("user", "test")), 0.7).toList()
+            assertEquals("Hello world", chunks.joinToString(""))
+            val request = server.takeRequest()
+            assertEquals("/v1/chat/completions", request.path)
+            assertEquals("Bearer secret", request.getHeader("Authorization"))
+            assertTrue(request.body.readUtf8().contains("\"stream\":true"))
+        } finally { server.shutdown() }
+    }
+    @Test fun providerErrorIsNotAFalseSuccess() = runTest {
+        val server = MockWebServer(); server.start()
+        try {
+            server.enqueue(MockResponse().setResponseCode(429).setBody("{}"))
+            try {
+                ProviderClient().streamChat(provider(server.url("/v1").toString()), "model", "key",
+                    listOf(ChatMessageDto("user", "hi")), 0.7).toList()
+                fail("expected error")
+            } catch (e: ProviderException) { assertEquals(429, e.statusCode) }
+        } finally { server.shutdown() }
+    }
+}

@@ -14,8 +14,8 @@ android {
         // Android 11 (API 30) and above only.
         minSdk = 30
         targetSdk = 34
-        versionCode = 2
-        versionName = "2.0.0"
+        versionCode = 3
+        versionName = "2.1.0"
     }
 
     buildTypes {
@@ -72,6 +72,12 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.8.0")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+
+    // LangChain4j message abstractions for context assembly; network transport remains OkHttp.
+    implementation("dev.langchain4j:langchain4j-core:0.36.2")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
 
     // Networking (API calls only — keys are attached at runtime, never baked in).
     implementation("com.squareup.retrofit2:retrofit:2.11.0")

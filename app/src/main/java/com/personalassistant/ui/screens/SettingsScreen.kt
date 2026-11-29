@@ -64,7 +64,7 @@ private val sttLanguages = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen() {
+fun SettingsScreen(onProviders: () -> Unit, onMemory: () -> Unit) {
     val app = remember { PersonalAssistantApp.instance() }
     val viewModel: SettingsViewModel = viewModel(
         factory = SettingsViewModel.factory(
@@ -88,6 +88,13 @@ fun SettingsScreen() {
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text("Configuration", style = MaterialTheme.typography.titleSmall)
+                    OutlinedButton(onClick = onProviders, modifier = Modifier.fillMaxWidth()) { Text("Providers, keys & fallback order") }
+                    OutlinedButton(onClick = onMemory, modifier = Modifier.fillMaxWidth()) { Text("Chat & global memory") }
+                }
+            }
             // ---- Agent name + wake word ----
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp)) {

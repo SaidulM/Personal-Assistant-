@@ -1,5 +1,6 @@
 package com.personalassistant.data.api
 
+import com.personalassistant.data.agent.FallbackRunner
 import com.personalassistant.data.db.AppDatabase
 import com.personalassistant.data.db.ChatSessionEntity
 import com.personalassistant.data.db.MessageEntity
@@ -145,9 +146,25 @@ class ChatRepository(
         }
 
         // 4) Stream the reply (with key rotation on auth failures).
-        val englishReply = streamWithKeyRotation(
-            provider, model.id, keys, aiMessages, temperature, onToken
-        )
+        var usedProvider = provider
+        var usedModel = model
+        val order = (listOf(provider.id) + prefs.fallbackOrder.first()).distinct()
+        val englishReply = FallbackRunner().run(
+            providers = order,
+            keysFor = { id ->
+                val candidate = ProviderCatalog.byId(id)
+                if (candidate == null) emptyList() else keyStore.getKeys(id)
+            },
+            onPromote = { id -> prefs.setActiveProvider(id) }
+        ) { providerId, key ->
+            val candidate = ProviderCatalog.byId(providerId)
+                ?: throw ProviderException("Provider is not available.")
+            val candidateModel = activeModel(candidate)
+            val reply = streamWithKeyRotation(candidate, candidateModel.id, listOf(key), aiMessages, temperature, onToken)
+            usedProvider = candidate
+            usedModel = candidateModel
+            reply
+        }
 
         // 5) Translate the reply back for display (bn).
         val displayReply = if (sendInEnglish) {
@@ -166,10 +183,10 @@ class ChatRepository(
         try {
             val before = db.memoryStateDao().get(sessionId)?.summarizedCount ?: 0
             memory.maybeSummarizeSession(sessionId) { prompt ->
-                summarizeCall(provider, model.id, keys, prompt)
+                summarizeCall(usedProvider, usedModel.id, keyStore.getKeys(usedProvider.id), prompt)
             }
             if ((db.memoryStateDao().get(sessionId)?.summarizedCount ?: 0) > before) {
-                memory.refreshGlobalSummary { prompt -> summarizeCall(provider, model.id, keys, prompt) }
+                memory.refreshGlobalSummary { prompt -> summarizeCall(usedProvider, usedModel.id, keyStore.getKeys(usedProvider.id), prompt) }
             }
         } catch (_: Exception) {
             // Memory refresh is optional — ignore failures silently.
@@ -197,8 +214,29 @@ class ChatRepository(
                         received.append(chunk)
                         onToken(chunk)
                     }
+                if (received.isEmpty()) {
+                    // Some compatible endpoints do not support SSE. Try a normal
+                    // completion once only if nothing was displayed.
+                    val plain = try { client.chat(provider, modelId, key, messages, temperature) }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (e: ProviderException) { throw e }
+                    catch (_: Exception) { throw ProviderException("Connection failed. Check your internet and try again.") }
+                    if (plain.isBlank()) throw ProviderException("The provider returned an empty response. Check the model selection.")
+                    onToken(plain)
+                    return plain
+                }
                 return received.toString()
             } catch (e: ProviderException) {
+                if (received.isNotEmpty()) throw ProviderException(
+                    "The response was interrupted. Try again; no automatic retry was made after text appeared.",
+                    e.statusCode, partialResponse = true)
+                if (e.statusCode in listOf(400, 405, 501)) {
+                    try {
+                        val plain = client.chat(provider, modelId, key, messages, temperature)
+                        if (plain.isNotBlank()) { onToken(plain); return plain }
+                    } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+                    catch (_: Exception) { /* report the original streaming error */ }
+                }
                 lastError = e
                 // Only rotate keys on auth failures before any token arrived.
                 if ((e.statusCode == 401 || e.statusCode == 403) && received.isEmpty()) {

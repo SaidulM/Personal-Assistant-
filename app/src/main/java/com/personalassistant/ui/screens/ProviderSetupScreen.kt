@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
@@ -32,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -46,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
 import com.personalassistant.PersonalAssistantApp
 import com.personalassistant.data.prefs.AppPreferences
 import com.personalassistant.ui.viewmodels.CheckState
@@ -71,6 +75,8 @@ fun ProviderSetupScreen() {
         )
     )
     val states by viewModel.states.collectAsState()
+    val fallbackOrder by app.container.prefs.fallbackOrder.collectAsState(initial = emptyList())
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("Providers & API keys") }) }
@@ -91,6 +97,34 @@ fun ProviderSetupScreen() {
                     modifier = Modifier.padding(vertical = 8.dp)
                 )
             }
+            item {
+                Text("Fallback order", style = MaterialTheme.typography.titleMedium)
+                Text("Enable saved providers as fallbacks. Three failed attempts switch to the next enabled provider. Keys are tried in their displayed order. Requests may incur provider charges.", style = MaterialTheme.typography.bodySmall)
+                val configured = states.filter { it.savedKeys.isNotEmpty() }
+                val ordered = fallbackOrder.mapNotNull { id -> configured.firstOrNull { it.provider.id == id } } +
+                    configured.filter { it.provider.id !in fallbackOrder }
+                ordered.forEach { state ->
+                    val id = state.provider.id
+                    val index = fallbackOrder.indexOf(id)
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Text(state.provider.name, modifier = Modifier.weight(1f))
+                        if (index >= 0) {
+                            IconButton(enabled = index > 0, onClick = {
+                                val list = fallbackOrder.toMutableList(); java.util.Collections.swap(list, index, index - 1)
+                                scope.launch { app.container.prefs.setFallbackOrder(list) }
+                            }) { Icon(Icons.Default.ArrowUpward, "Move fallback up") }
+                            IconButton(enabled = index < fallbackOrder.lastIndex, onClick = {
+                                val list = fallbackOrder.toMutableList(); java.util.Collections.swap(list, index, index + 1)
+                                scope.launch { app.container.prefs.setFallbackOrder(list) }
+                            }) { Icon(Icons.Default.ArrowDownward, "Move fallback down") }
+                        }
+                        Switch(checked = index >= 0, onCheckedChange = { enabled ->
+                            val list = if (enabled) fallbackOrder + id else fallbackOrder.filter { it != id }
+                            scope.launch { app.container.prefs.setFallbackOrder(list) }
+                        })
+                    }
+                }
+            }
             items(states, key = { it.provider.id }) { state ->
                 ProviderCard(
                     state = state,
@@ -99,6 +133,7 @@ fun ProviderSetupScreen() {
                     onSave = { viewModel.saveKey(state.provider.id) },
                     onEnableLocal = { viewModel.enableLocalProvider(state.provider.id) },
                     onRemoveKey = { viewModel.removeKey(state.provider.id, it) },
+                    onMoveKey = { from, to -> viewModel.moveKey(state.provider.id, from, to) },
                     onSelectModel = { viewModel.selectModel(state.provider.id, it) },
                     onSetActive = { viewModel.setActive(state.provider.id) }
                 )
@@ -115,6 +150,7 @@ private fun ProviderCard(
     onSave: () -> Unit,
     onEnableLocal: () -> Unit,
     onRemoveKey: (String) -> Unit,
+    onMoveKey: (Int, Int) -> Unit,
     onSelectModel: (String) -> Unit,
     onSetActive: () -> Unit
 ) {
@@ -165,7 +201,7 @@ private fun ProviderCard(
                 Spacer(Modifier.height(10.dp))
 
                 // ---- Saved keys (masked) ----
-                state.savedKeys.forEach { key ->
+                state.savedKeys.forEachIndexed { index, key ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -173,10 +209,16 @@ private fun ProviderCard(
                             .padding(vertical = 2.dp)
                     ) {
                         Text(
-                            "Key: ••••••••${key.takeLast(4)}",
+                            "Key ${index + 1}: ••••••••",
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier.weight(1f)
                         )
+                        IconButton(enabled = index > 0, onClick = { onMoveKey(index, index - 1) }) {
+                            Icon(Icons.Default.ArrowUpward, contentDescription = "Move key up")
+                        }
+                        IconButton(enabled = index < state.savedKeys.lastIndex, onClick = { onMoveKey(index, index + 1) }) {
+                            Icon(Icons.Default.ArrowDownward, contentDescription = "Move key down")
+                        }
                         IconButton(onClick = { onRemoveKey(key) }) {
                             Icon(Icons.Default.Delete, contentDescription = "Remove key")
                         }

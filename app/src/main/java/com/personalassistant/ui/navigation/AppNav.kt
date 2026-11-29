@@ -34,10 +34,6 @@ private data class Tab(val route: String, val labelRes: Int, val icon: ImageVect
 
 private val tabs = listOf(
     Tab("chat", R.string.tab_chat, Icons.Default.Chat),
-    Tab("history", R.string.tab_history, Icons.Default.History),
-    Tab("live", R.string.tab_live, Icons.Default.GraphicEq),
-    Tab("providers", R.string.tab_providers, Icons.Default.Key),
-    Tab("memory", R.string.tab_memory, Icons.Default.Memory),
     Tab("settings", R.string.tab_settings, Icons.Default.Settings)
 )
 
@@ -50,7 +46,7 @@ fun AppNav() {
             NavigationBar {
                 tabs.forEach { tab ->
                     NavigationBarItem(
-                        selected = currentRoute == tab.route,
+                        selected = currentRoute == tab.route || (tab.route == "settings" && currentRoute in listOf("providers", "memory")),
                         onClick = { currentRoute = tab.route },
                         icon = { Icon(tab.icon, contentDescription = stringResource(tab.labelRes)) },
                         label = { Text(stringResource(tab.labelRes)) }
@@ -70,7 +66,7 @@ fun AppNav() {
                 "live" -> LiveVoiceScreen(onBack = { currentRoute = "chat" })
                 "providers" -> ProviderSetupScreen()
                 "memory" -> MemoryScreen()
-                "settings" -> SettingsScreen()
+                "settings" -> SettingsScreen(onProviders = { currentRoute = "providers" }, onMemory = { currentRoute = "memory" })
             }
         }
     }

@@ -60,6 +60,14 @@ class SecureKeyStore(context: Context) {
         save(providerId, current)
     }
 
+    fun moveKey(providerId: String, from: Int, to: Int) {
+        val keys = getKeys(providerId).toMutableList()
+        if (from !in keys.indices || to !in keys.indices || from == to) return
+        val item = keys.removeAt(from)
+        keys.add(to, item)
+        save(providerId, keys)
+    }
+
     fun clearProvider(providerId: String) {
         prefs.edit().remove(KEY_PREFIX + providerId).apply()
     }

@@ -78,6 +78,14 @@ class AppPreferences(private val context: Context) {
         it[AUTO_UPDATE] ?: true
     }
 
+    // Ordered provider IDs only; secrets remain in the encrypted key store.
+    val fallbackOrder: Flow<List<String>> = context.dataStore.data.map { p ->
+        p[FALLBACK_ORDER].orEmpty().split(',').filter { it.isNotBlank() }.distinct()
+    }
+    suspend fun setFallbackOrder(ids: List<String>) {
+        context.dataStore.edit { it[FALLBACK_ORDER] = ids.distinct().joinToString(",") }
+    }
+
     val lastUpdateCheck: Flow<Long> = context.dataStore.data.map {
         it[LAST_UPDATE_CHECK] ?: 0L
     }
@@ -167,6 +175,7 @@ class AppPreferences(private val context: Context) {
         private val STT_LANGUAGE = stringPreferencesKey("stt_language")
         private val TRANSLATION = booleanPreferencesKey("translation")
         private val AUTO_UPDATE = booleanPreferencesKey("auto_update")
+        private val FALLBACK_ORDER = stringPreferencesKey("fallback_order")
         private val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
     }
 }

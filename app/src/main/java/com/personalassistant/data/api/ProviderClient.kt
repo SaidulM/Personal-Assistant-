@@ -238,6 +238,10 @@ class ProviderClient {
                         if (!l.startsWith("data:")) continue
                         val data = l.removePrefix("data:").trim()
                         if (data == "[DONE]") break
+                        val event = try { gson.fromJson(data, JsonObject::class.java) } catch (_: Exception) { null }
+                        if (event?.has("error") == true || event?.get("type")?.asString == "error") {
+                            throw ProviderException("The provider returned a streaming error. Check the model and account access.")
+                        }
                         val chunk = if (provider.authStyle == AuthStyle.ANTHROPIC) {
                             parseAnthropicChunk(data)
                         } else {

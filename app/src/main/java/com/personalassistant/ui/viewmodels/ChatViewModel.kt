@@ -86,6 +86,10 @@ class ChatViewModel(
             }
         }
 
+        viewModelScope.launch {
+            prefs.activeProviderId.collect { refreshProviderInfo() }
+        }
+
         // Messages for the active session.
         viewModelScope.launch {
             prefs.activeSessionId.collectLatest { sessionId ->
