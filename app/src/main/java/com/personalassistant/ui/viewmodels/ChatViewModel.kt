@@ -10,6 +10,7 @@ import com.personalassistant.data.db.MessageEntity
 import com.personalassistant.data.prefs.AppPreferences
 import com.personalassistant.ui.voice.Speaker
 import com.personalassistant.ui.voice.VoiceHelper
+import com.personalassistant.ui.voice.WakePhrase
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -129,9 +130,9 @@ class ChatViewModel(
     }
 
     private fun updateWakeListening() {
-        if (wakeEnabled && chatVisible && !_state.value.isListening) startWakeWordLoop()
+        if (wakeEnabled && chatVisible && !_state.value.isListening && !_state.value.isLoading) startWakeWordLoop()
         else stopWakeWordLoop()
-        _state.value = _state.value.copy(isWakeListening = wakeEnabled && chatVisible)
+        _state.value = _state.value.copy(isWakeListening = wakeEnabled && chatVisible && !_state.value.isLoading && !_state.value.isListening)
     }
 
     // -----------------------------------------------------------------------
@@ -171,7 +172,7 @@ class ChatViewModel(
     // Sending (streaming)
     // -----------------------------------------------------------------------
 
-    fun send(text: String) {
+    fun send(text: String, thinking: Boolean = false) {
         val trimmed = text.trim()
         if (trimmed.isEmpty() || _state.value.isLoading) return
         val sessionId = _state.value.activeSessionId
@@ -180,14 +181,24 @@ class ChatViewModel(
         sendJob?.cancel()
         sendJob = viewModelScope.launch {
             _state.value = _state.value.copy(isLoading = true, error = null, streamingText = "")
+            updateWakeListening()
             try {
-                val reply = repository.sendUserMessage(sessionId, trimmed) { chunk ->
+                val reply = repository.sendUserMessage(sessionId, trimmed, thinking) { chunk ->
                     _state.value = _state.value.copy(
                         streamingText = _state.value.streamingText + chunk
                     )
                 }
                 _state.value = _state.value.copy(streamingText = "")
-                if (prefs.ttsEnabled.first()) speaker.speak(reply)
+                if (prefs.ttsEnabled.first()) {
+                    kotlinx.coroutines.withTimeoutOrNull(60000) {
+                        kotlinx.coroutines.suspendCancellableCoroutine<Unit> { cont ->
+                            speaker.speak(reply, onDone = { if (cont.isActive) cont.resume(Unit) {} })
+                            cont.invokeOnCancellation { speaker.stop() }
+                        }
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: ProviderException) {
                 _state.value = _state.value.copy(error = e.message, streamingText = "")
             } catch (e: Exception) {
@@ -197,6 +208,7 @@ class ChatViewModel(
                 )
             } finally {
                 _state.value = _state.value.copy(isLoading = false)
+                updateWakeListening()
             }
         }
     }
@@ -269,19 +281,12 @@ class ChatViewModel(
         wakeJob = viewModelScope.launch {
             while (true) {
                 val heard = listenOnce()
-                if (heard != null && heard.contains(_state.value.agentName, ignoreCase = true)) {
+                val suffix = heard?.let { WakePhrase.extract(it, _state.value.agentName) }
+                if (suffix != null) {
                     _state.value = _state.value.copy(wakeWordActive = true)
-                    val position = heard.indexOf(_state.value.agentName, ignoreCase = true)
-                    val suffix = heard.substring(position + _state.value.agentName.length).trim(' ', ',', '.', '!')
                     val query = suffix.ifBlank { listenOnce().orEmpty() }
                     _state.value = _state.value.copy(wakeWordActive = false)
-                    if (!query.isNullOrBlank()) {
-                        val clean = query.replace(
-                            Regex("(?i)\\b${Regex.escape(_state.value.agentName)}\\b"),
-                            ""
-                        ).trim().trim(',', '.', '!')
-                        if (clean.isNotBlank()) send(clean)
-                    }
+                    if (query.isNotBlank()) send(query)
                 }
                 delay(400)
             }

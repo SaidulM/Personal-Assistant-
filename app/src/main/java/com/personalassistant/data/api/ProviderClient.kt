@@ -13,6 +13,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.util.concurrent.TimeUnit
@@ -111,23 +112,49 @@ class ProviderClient {
         }
     }
 
-    /** Fetches the live model ids the key can access (for discovery). */
-    suspend fun fetchModelIds(provider: Provider, apiKey: String): List<String> =
+    /** An empty success is distinct from a failed request; never invent models. */
+    suspend fun discoverModelIds(provider: Provider, apiKey: String): Result<List<String>> =
         withContext(Dispatchers.IO) {
             try {
-                val url = provider.baseUrl.trimEnd('/') + "/models"
-                val builder = Request.Builder().url(url).get()
-                applyAuth(builder, provider, apiKey)
-                http.newCall(builder.build()).execute().use { response ->
-                    if (!response.isSuccessful) return@use emptyList()
-                    val body = response.body?.string() ?: return@use emptyList()
-                    val parsed = gson.fromJson(body, ModelsResponse::class.java)
-                    parsed.data?.mapNotNull { it.id } ?: emptyList()
-                }
+                val ids = mutableListOf<String>()
+                var after: String? = null
+                var pages = 0
+                do {
+                    val url = (provider.baseUrl.trimEnd('/') + "/models").toHttpUrl().newBuilder()
+                        .apply { if (after != null) addQueryParameter("after_id", after) }.build()
+                    val builder = Request.Builder().url(url).get()
+                    applyAuth(builder, provider, apiKey)
+                    var hasMore = false
+                    var next: String? = null
+                    http.newCall(builder.build()).execute().use { response ->
+                        if (!response.isSuccessful) return@withContext Result.failure(
+                            ProviderException("Could not fetch models for ${provider.name} (HTTP ${response.code}).", response.code))
+                        val obj = gson.fromJson(response.body?.string().orEmpty(), JsonObject::class.java)
+                        val data = obj?.getAsJsonArray("data")
+                            ?: return@withContext Result.failure(ProviderException("Provider model list has an unsupported format."))
+                        data.forEach { entry ->
+                            val id = entry.asJsonObject.get("id")?.takeIf { !it.isJsonNull }?.asString
+                            if (!id.isNullOrBlank()) ids.add(id)
+                        }
+                        hasMore = obj.get("has_more")?.takeIf { !it.isJsonNull }?.asBoolean == true
+                        next = obj.get("last_id")?.takeIf { !it.isJsonNull }?.asString
+                    }
+                    pages++
+                    if (hasMore && (next.isNullOrBlank() || next == after || pages >= 100)) {
+                        return@withContext Result.failure(ProviderException("Model list pagination was incomplete. Try refreshing."))
+                    }
+                    after = if (hasMore) next else null
+                } while (after != null)
+                Result.success(ids.distinct())
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
-                emptyList()
+                Result.failure(ProviderException("Could not fetch models. Check internet and provider access."))
             }
         }
+
+    suspend fun fetchModelIds(provider: Provider, apiKey: String): List<String> =
+        discoverModelIds(provider, apiKey).getOrDefault(emptyList())
 
     // -----------------------------------------------------------------------
     // Plain (non-streaming) chat

@@ -99,6 +99,8 @@ class LiveVoiceViewModel(
                         aiSubtitle = _state.value.aiSubtitle + chunk
                     )
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: ProviderException) {
                 _state.value = _state.value.copy(error = e.message)
                 delay(800)
@@ -114,6 +116,7 @@ class LiveVoiceViewModel(
             speakAndWait(reply)
             if (!running) break
         }
+        running = false
         _state.value = _state.value.copy(liveState = LiveState.Idle, micLevel = 0f)
     }
 
@@ -127,7 +130,11 @@ class LiveVoiceViewModel(
             voice.startListening(
                 languageTag = lang,
                 onResult = { text -> if (!cont.isCompleted) cont.resume(text) {} },
-                onError = { if (!cont.isCompleted) cont.resume(null) {} },
+                onError = { message ->
+                    if (!message.startsWith("Didn't catch")) _state.value = _state.value.copy(error = message)
+                    if (!cont.isCompleted) cont.resume(null) {}
+                },
+                onPartial = { partial -> _state.value = _state.value.copy(userSubtitle = partial) },
                 onLevel = { level ->
                     _state.value = _state.value.copy(micLevel = level)
                 }
@@ -140,7 +147,7 @@ class LiveVoiceViewModel(
         val chatLang = prefs.chatLanguage.first()
         kotlinx.coroutines.suspendCancellableCoroutine<Unit> { cont ->
             speaker.setLanguage(
-                if (chatLang == "bn") Locale("bn", "IN") else Locale.getDefault()
+                if (chatLang == "bn" || text.any { it in '\u0980'..'\u09FF' }) Locale("bn", "IN") else Locale.getDefault()
             )
             speaker.speak(
                 text,

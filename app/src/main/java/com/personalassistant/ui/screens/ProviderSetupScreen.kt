@@ -304,7 +304,14 @@ private fun ProviderCard(
                         selected = state.selectedModelId == AppPreferences.AUTO,
                         onClick = { onSelectModel(AppPreferences.AUTO) }
                     )
-                    state.displayModels().filter { state.liveModelIds.isEmpty() || it.id in state.liveModelIds }.forEach { model ->
+                    if (state.modelError != null) Text(state.modelError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    if (!state.hasFetchedModels && !state.isFetchingModels && state.modelError == null) {
+                        Text("Refresh to see models returned by the provider.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (state.hasFetchedModels && state.liveModelIds.isEmpty()) {
+                        Text("The provider returned no models for this account.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    state.displayModels().filter { state.hasFetchedModels && it.id in state.liveModelIds }.forEach { model ->
                         ModelRow(
                             label = model.displayName,
                             isFree = if (provider.models.any { it.id == model.id }) model.isFree else null,

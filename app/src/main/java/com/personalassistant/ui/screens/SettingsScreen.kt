@@ -1,5 +1,11 @@
 package com.personalassistant.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -76,6 +82,10 @@ fun SettingsScreen(onProviders: () -> Unit, onMemory: () -> Unit) {
     var nameDraft by remember(state.agentName) { mutableStateOf(state.agentName) }
     var promptDraft by remember(state.systemPrompt) { mutableStateOf(state.systemPrompt) }
     var confirmRemoveKeys by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val wakePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        viewModel.setWakeWordEnabled(granted)
+    }
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("Settings") }) }
@@ -121,14 +131,19 @@ fun SettingsScreen(onProviders: () -> Unit, onMemory: () -> Unit) {
                             Text("Wake-word listening")
                             Text(
                                 "While the chat screen is open and microphone permission is granted, " +
-                                    "listen for \"${state.agentName}\". Recognition availability varies by device.",
+                                    "listen for \"${state.agentName}\". Recognition depends on the device and may need internet. For Bengali speech, use the Bengali spelling of the name.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Switch(
                             checked = state.wakeWordEnabled,
-                            onCheckedChange = viewModel::setWakeWordEnabled
+                            onCheckedChange = { enabled ->
+                                if (!enabled) viewModel.setWakeWordEnabled(false)
+                                else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+                                    viewModel.setWakeWordEnabled(true)
+                                else wakePermission.launch(Manifest.permission.RECORD_AUDIO)
+                            }
                         )
                     }
                     Row(
@@ -280,7 +295,7 @@ fun SettingsScreen(onProviders: () -> Unit, onMemory: () -> Unit) {
             }
 
             Text(
-                "Personal Assistant v2.3 · Android 11+ · AI requests are sent to your selected provider.",
+                "Personal Assistant v2.4 · Android 11+ · AI requests are sent to your selected provider.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

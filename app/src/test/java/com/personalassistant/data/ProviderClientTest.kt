@@ -55,4 +55,18 @@ class ProviderClientTest {
         } finally { server.shutdown() }
     }
 
+    @Test fun modelDiscoveryPaginatesAndDoesNotInventModels() = runTest {
+        val server = MockWebServer(); server.start()
+        try {
+            server.enqueue(MockResponse().setBody("{\"data\":[{\"id\":\"model-a\"}],\"has_more\":true,\"last_id\":\"model-a\"}"))
+            server.enqueue(MockResponse().setBody("{\"data\":[{\"id\":\"model-b\"}],\"has_more\":false}"))
+            val result = ProviderClient().discoverModelIds(provider(server.url("/v1").toString()), "key")
+            assertEquals(listOf("model-a", "model-b"), result.getOrThrow())
+            assertEquals("/v1/models", server.takeRequest().path)
+            assertEquals("/v1/models?after_id=model-a", server.takeRequest().path)
+            server.enqueue(MockResponse().setResponseCode(401).setBody("{}"))
+            assertTrue(ProviderClient().discoverModelIds(provider(server.url("/v1").toString()), "key").isFailure)
+        } finally { server.shutdown() }
+    }
+
 }

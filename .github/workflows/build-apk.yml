@@ -152,7 +152,7 @@ jobs:
         with:
           tag_name: android-preview-${{ github.sha }}
           target_commitish: ${{ github.sha }}
-          name: Android 2.3 preview (debug APK)
+          name: Android 2.4 preview (debug APK)
           prerelease: true
           body: |
             Experimental debug build. Requires Android 11 or later.

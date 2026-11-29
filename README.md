@@ -81,3 +81,16 @@ The chat search button opens Brave, DuckDuckGo or Google in the device browser w
 user-entered query. The browser results are not read by the assistant. This app does
 not yet have screen vision, cross-app automation, notification stop controls, or OAuth
 connectors, and it cannot perform payments, enter credentials, or operate other apps.
+
+
+## Chat controls and limits
+
+The model picker and provider page display IDs returned by the provider; retrieval
+failure is shown instead of silently presenting a stale catalog. A listing is not
+a guarantee of chat access or pricing. The chat composer can attach UTF-8 text
+files up to 64 KB; their contents are saved in chat history and sent to the chosen
+AI provider. Images, PDFs and other binary files are not supported. Think is a
+prompt requesting a more careful response, not a provider-specific reasoning mode.
+Search opens the browser and does not provide results to the model. Wake-word
+recognition works only in the foreground chat screen with mic permission and an
+available Android speech service; Bengali recognition depends on the device.

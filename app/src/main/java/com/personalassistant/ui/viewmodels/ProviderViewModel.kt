@@ -26,7 +26,9 @@ data class ProviderUiState(
     val isActive: Boolean = false,
     /** Live models fetched from the provider (empty = not fetched yet). */
     val liveModelIds: List<String> = emptyList(),
-    val isFetchingModels: Boolean = false
+    val isFetchingModels: Boolean = false,
+    val hasFetchedModels: Boolean = false,
+    val modelError: String? = null
 ) {
     /**
      * Models to display: catalog models (with FREE/PAID badges) first, then any
@@ -51,11 +53,15 @@ class ProviderViewModel(
     val states: StateFlow<List<ProviderUiState>> = _states
 
     init {
-        refresh()
+        viewModelScope.launch {
+            refreshStates()
+            _states.value.filter { it.savedKeys.isNotEmpty() }.forEach { fetchLiveModels(it.provider.id) }
+        }
     }
 
-    fun refresh() {
-        viewModelScope.launch {
+    fun refresh() { viewModelScope.launch { refreshStates() } }
+
+    private suspend fun refreshStates() {
             val activeId = prefs.activeProviderId.first()
             _states.value = ProviderCatalog.providers.map { provider ->
                 val existing = _states.value.firstOrNull { it.provider.id == provider.id }
@@ -67,10 +73,11 @@ class ProviderViewModel(
                     selectedModelId = prefs.selectedModel(provider.id),
                     isActive = provider.id == activeId,
                     liveModelIds = existing?.liveModelIds ?: emptyList(),
-                    isFetchingModels = existing?.isFetchingModels ?: false
+                    isFetchingModels = existing?.isFetchingModels ?: false,
+                    hasFetchedModels = existing?.hasFetchedModels ?: false,
+                    modelError = existing?.modelError
                 )
             }
-        }
     }
 
     fun onKeyInput(providerId: String, value: String) {
@@ -117,13 +124,15 @@ class ProviderViewModel(
     fun fetchLiveModels(providerId: String, apiKey: String? = null) {
         val current = _states.value.firstOrNull { it.provider.id == providerId } ?: return
         val key = apiKey ?: keyStore.getKeys(providerId).firstOrNull() ?: ""
-        update(providerId) { it.copy(isFetchingModels = true) }
+        update(providerId) { it.copy(isFetchingModels = true, modelError = null) }
         viewModelScope.launch {
-            val ids = client.fetchModelIds(current.provider, key)
-            if (ids.isNotEmpty()) {
-                prefs.setDiscoveredAutoModel(providerId, AutoModelResolver.resolve(current.provider, ids))
+            val result = client.discoverModelIds(current.provider, key)
+            result.onSuccess { ids ->
+                if (ids.isNotEmpty()) prefs.setDiscoveredAutoModel(providerId, AutoModelResolver.resolve(current.provider, ids))
+                update(providerId) { it.copy(liveModelIds = ids, isFetchingModels = false, hasFetchedModels = true, modelError = null) }
+            }.onFailure { error ->
+                update(providerId) { it.copy(liveModelIds = emptyList(), isFetchingModels = false, hasFetchedModels = false, modelError = error.message ?: "Model discovery failed.") }
             }
-            update(providerId) { it.copy(liveModelIds = ids, isFetchingModels = false) }
         }
     }
 

@@ -10,9 +10,12 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.Button
+import androidx.compose.material3.Surface
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,6 +57,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.personalassistant.PersonalAssistantApp
 import com.personalassistant.ui.viewmodels.LiveState
 import com.personalassistant.ui.viewmodels.LiveVoiceViewModel
@@ -93,7 +100,12 @@ fun LiveVoiceScreen(onBack: () -> Unit) {
         }
     }
 
-    DisposableEffect(Unit) { onDispose { viewModel.stop() } }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) viewModel.stop() }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer); viewModel.stop() }
+    }
 
     LaunchedEffect(state.error) {
         state.error?.let {
@@ -122,92 +134,86 @@ fun LiveVoiceScreen(onBack: () -> Unit) {
         },
         snackbarHost = { SnackbarHost(snackbar) }
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Spacer(Modifier.height(24.dp))
-
-            // Status
-            Text(
-                when (state.liveState) {
-                    LiveState.Idle -> "Tap the mic to start talking"
-                    LiveState.Listening -> "Listening…"
-                    LiveState.Thinking -> "Thinking…"
-                    LiveState.Speaking -> "${state.agentName} is speaking"
-                },
-                color = Color.White.copy(alpha = 0.8f),
-                style = MaterialTheme.typography.titleMedium
-            )
-
-            Spacer(Modifier.height(32.dp))
-
-            // Orb with rotating glow + sound bars.
-            VoiceOrb(
-                level = state.micLevel,
-                speaking = state.liveState == LiveState.Speaking,
-                listening = state.liveState == LiveState.Listening
-            )
-
-            Spacer(Modifier.height(32.dp))
-
-            // Subtitles.
+        BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(padding)) {
+            // Keep controls visible even on smaller phones or with a large font.
+            val orbSize = if (maxHeight < 520.dp) 128.dp else if (maxHeight < 680.dp) 180.dp else 220.dp
+            val subtitleScroll = rememberScrollState()
+            LaunchedEffect(state.userSubtitle, state.aiSubtitle) {
+                subtitleScroll.animateScrollTo(subtitleScroll.maxValue)
+            }
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                verticalArrangement = Arrangement.Bottom,
+                modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (state.userSubtitle.isNotBlank()) {
-                    Text(
-                        state.userSubtitle,
-                        color = Color.White.copy(alpha = 0.6f),
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(Modifier.height(8.dp))
+                Text(
+                    when (state.liveState) {
+                        LiveState.Idle -> "Tap the mic to start talking"
+                        LiveState.Listening -> "Listening…"
+                        LiveState.Thinking -> "Thinking…"
+                        LiveState.Speaking -> "${state.agentName} is speaking"
+                    },
+                    color = Color.White.copy(alpha = 0.8f),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Spacer(Modifier.height(8.dp))
+                VoiceOrb(
+                    size = orbSize,
+                    level = state.micLevel,
+                    speaking = state.liveState == LiveState.Speaking,
+                    listening = state.liveState == LiveState.Listening
+                )
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    color = Color(0xFF1D1D29),
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxSize().verticalScroll(subtitleScroll).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (state.userSubtitle.isNotBlank()) {
+                            Text("You", color = Color(0xFFB8B9D0), style = MaterialTheme.typography.labelMedium)
+                            Text(state.userSubtitle, color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyMedium)
+                        }
+                        if (state.aiSubtitle.isNotBlank()) {
+                            Text(state.agentName, color = Color(0xFFB8B9D0), style = MaterialTheme.typography.labelMedium)
+                            Text(state.aiSubtitle, color = Color.White, style = MaterialTheme.typography.bodyLarge)
+                        }
+                        if (state.userSubtitle.isBlank() && state.aiSubtitle.isBlank()) {
+                            Text("Subtitles will appear here.", color = Color.White.copy(alpha = 0.6f))
+                        }
+                    }
                 }
-                if (state.aiSubtitle.isNotBlank()) {
-                    Text(
-                        state.aiSubtitle,
-                        color = Color.White,
-                        style = MaterialTheme.typography.bodyLarge,
-                        textAlign = TextAlign.Center
-                    )
+                Spacer(Modifier.height(8.dp))
+                // A compact animated speaking/listening indicator by the controls.
+                Surface(shape = RoundedCornerShape(30.dp), color = Color(0xFF28283C)) {
+                    Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        SoundBars(level = state.micLevel, speaking = state.liveState == LiveState.Speaking,
+                            listening = state.liveState == LiveState.Listening, compact = true)
+                        Spacer(Modifier.width(12.dp))
+                        Text(if (state.liveState == LiveState.Speaking) "Speaking" else if (state.liveState == LiveState.Listening) "Listening" else if (state.liveState == LiveState.Thinking) "Thinking" else "Ready", color = Color.White)
+                    }
                 }
-            }
-
-            // Controls.
-            Row(
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+                Spacer(Modifier.height(8.dp))
                 if (state.liveState == LiveState.Idle) {
                     Button(onClick = { micPermission.launch(Manifest.permission.RECORD_AUDIO) }) {
                         Icon(Icons.Default.Mic, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Start live voice")
+                        Spacer(Modifier.width(8.dp)); Text("Start live voice")
                     }
                 } else {
                     Button(onClick = { viewModel.stop() }) {
                         Icon(Icons.Default.Close, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Stop")
+                        Spacer(Modifier.width(8.dp)); Text("Stop")
                     }
                 }
             }
-            Spacer(Modifier.height(16.dp))
         }
     }
 }
 
 @Composable
-private fun VoiceOrb(level: Float, speaking: Boolean, listening: Boolean) {
+private fun VoiceOrb(size: androidx.compose.ui.unit.Dp, level: Float, speaking: Boolean, listening: Boolean) {
     val transition = rememberInfiniteTransition(label = "glow")
     val rotation by transition.animateFloat(
         initialValue = 0f,
@@ -236,12 +242,12 @@ private fun VoiceOrb(level: Float, speaking: Boolean, listening: Boolean) {
 
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.size(260.dp)
+        modifier = Modifier.size(size)
     ) {
         // Rotating colorful ring.
         Box(
             modifier = Modifier
-                .size(240.dp)
+                .size(size * 0.92f)
                 .graphicsLayer {
                     rotationZ = rotation
                     scaleX = pulse
@@ -253,7 +259,7 @@ private fun VoiceOrb(level: Float, speaking: Boolean, listening: Boolean) {
         // Inner dark circle to make it a ring.
         Box(
             modifier = Modifier
-                .size(214.dp)
+                .size(size * 0.82f)
                 .clip(CircleShape)
                 .background(Color(0xFF14141C))
         )
@@ -261,7 +267,7 @@ private fun VoiceOrb(level: Float, speaking: Boolean, listening: Boolean) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(170.dp)
+                .size(size * 0.65f)
                 .clip(CircleShape)
                 .background(
                     Brush.radialGradient(
@@ -275,7 +281,7 @@ private fun VoiceOrb(level: Float, speaking: Boolean, listening: Boolean) {
 }
 
 @Composable
-private fun SoundBars(level: Float, speaking: Boolean, listening: Boolean) {
+private fun SoundBars(level: Float, speaking: Boolean, listening: Boolean, compact: Boolean = false) {
     val transition = rememberInfiniteTransition(label = "bars")
     val time by transition.animateFloat(
         initialValue = 0f,
@@ -289,7 +295,7 @@ private fun SoundBars(level: Float, speaking: Boolean, listening: Boolean) {
     val barCount = 7
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 6.dp)
     ) {
         repeat(barCount) { index ->
             val phase = index * 0.9f
@@ -300,10 +306,10 @@ private fun SoundBars(level: Float, speaking: Boolean, listening: Boolean) {
             } else {
                 0.12f
             }
-            val height = (14f + wave * 64f).dp
+            val height = (if (compact) 5f + wave * 14f else 14f + wave * 64f).dp
             Box(
                 modifier = Modifier
-                    .width(8.dp)
+                    .width(if (compact) 4.dp else 8.dp)
                     .height(height)
                     .clip(RoundedCornerShape(4.dp))
                     .background(

@@ -118,6 +118,7 @@ class ChatRepository(
     suspend fun sendUserMessage(
         sessionId: Long,
         text: String,
+        thinking: Boolean = false,
         onToken: (String) -> Unit
     ): String {
         val provider = activeProvider()
@@ -158,6 +159,12 @@ class ChatRepository(
             messages
         }
 
+        // This is a prompt preference, not a guarantee of provider reasoning mode.
+        val requestMessages = if (thinking && aiMessages.firstOrNull()?.role == "system") {
+            listOf(aiMessages.first().copy(content = aiMessages.first().content +
+                "\nFor this request, reason carefully and check your answer. Give a concise answer without exposing private chain-of-thought.")) + aiMessages.drop(1)
+        } else aiMessages
+
         // 4) Stream the reply (with key rotation on auth failures).
         var usedProvider = provider
         var usedModel = model
@@ -187,7 +194,7 @@ class ChatRepository(
             }
             val candidateModel = activeModel(candidate)
             val reply = try {
-                streamWithKeyRotation(candidate, candidateModel.id, listOf(key), aiMessages, temperature, onToken)
+                streamWithKeyRotation(candidate, candidateModel.id, listOf(key), requestMessages, temperature, onToken)
             } catch (e: ProviderException) {
                 throw ProviderException("${candidate.name} / ${candidateModel.id}: ${e.message}", e.statusCode, e.partialResponse)
             }
