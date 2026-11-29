@@ -355,13 +355,12 @@ private fun InputBar(
 private fun ModelPickerMenu(onDismiss: () -> Unit, onPick: (String, String) -> Unit) {
     val app = remember { PersonalAssistantApp.instance() }
     val configured = remember { app.container.repository.configuredProviders() }
-    DropdownMenu(onDismissRequest = onDismiss) {
+    DropdownMenu(expanded = true, onDismissRequest = onDismiss) {
         configured.forEach { provider ->
             DropdownMenuItem(
                 text = { Text(provider.name, style = MaterialTheme.typography.labelLarge) },
                 onClick = {},
-                enabled = false,
-                expanded = false
+                enabled = false
             )
             DropdownMenuItem(
                 text = {
@@ -370,8 +369,7 @@ private fun ModelPickerMenu(onDismiss: () -> Unit, onPick: (String, String) -> U
                     }
                 },
                 trailingIcon = { Icon(Icons.Default.Check, contentDescription = null) },
-                onClick = { onPick(provider.id, AppPreferences.AUTO) },
-                expanded = false
+                onClick = { onPick(provider.id, AppPreferences.AUTO) }
             )
             provider.models.forEach { model ->
                 DropdownMenuItem(
@@ -382,8 +380,7 @@ private fun ModelPickerMenu(onDismiss: () -> Unit, onPick: (String, String) -> U
                             PriceBadge(isFree = model.isFree)
                         }
                     },
-                    onClick = { onPick(provider.id, model.id) },
-                    expanded = false
+                    onClick = { onPick(provider.id, model.id) }
                 )
             }
         }
