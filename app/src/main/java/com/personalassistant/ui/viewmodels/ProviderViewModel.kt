@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.personalassistant.data.api.ModelInfo
+import com.personalassistant.data.api.AutoModelResolver
 import com.personalassistant.data.api.Provider
 import com.personalassistant.data.api.ProviderCatalog
 import com.personalassistant.data.api.ProviderClient
@@ -65,7 +66,8 @@ class ProviderViewModel(
                     checkState = existing?.checkState ?: CheckState.Idle,
                     selectedModelId = prefs.selectedModel(provider.id),
                     isActive = provider.id == activeId,
-                    liveModelIds = existing?.liveModelIds ?: emptyList()
+                    liveModelIds = existing?.liveModelIds ?: emptyList(),
+                    isFetchingModels = existing?.isFetchingModels ?: false
                 )
             }
         }
@@ -101,10 +103,14 @@ class ProviderViewModel(
         val key = current.keyInput.trim()
         keyStore.addKey(providerId, key)
         update(providerId) { it.copy(keyInput = "", checkState = CheckState.Idle) }
-        refresh()
-        fetchLiveModels(providerId, key)
-
-
+        viewModelScope.launch {
+            // The user has explicitly added this provider: make it active, rather
+            // than leaving the unrelated old/default provider active.
+            prefs.setActiveProvider(providerId)
+            prefs.setDiscoveredAutoModel(providerId, null)
+            refresh()
+            fetchLiveModels(providerId, key)
+        }
     }
 
     /** Fetches the provider's live model list for the model picker. */
@@ -114,6 +120,9 @@ class ProviderViewModel(
         update(providerId) { it.copy(isFetchingModels = true) }
         viewModelScope.launch {
             val ids = client.fetchModelIds(current.provider, key)
+            if (ids.isNotEmpty()) {
+                prefs.setDiscoveredAutoModel(providerId, AutoModelResolver.resolve(current.provider, ids))
+            }
             update(providerId) { it.copy(liveModelIds = ids, isFetchingModels = false) }
         }
     }
@@ -126,6 +135,8 @@ class ProviderViewModel(
             val ok = client.validateKey(current.provider, "")
             if (ok) {
                 keyStore.addKey(providerId, "local")
+                prefs.setActiveProvider(providerId)
+                prefs.setDiscoveredAutoModel(providerId, null)
                 refresh()
                 fetchLiveModels(providerId, "")
             } else {
@@ -148,6 +159,8 @@ class ProviderViewModel(
     fun selectModel(providerId: String, modelId: String) {
         viewModelScope.launch {
             prefs.setSelectedModel(providerId, modelId)
+            prefs.setActiveProvider(providerId)
+            refresh()
             update(providerId) { it.copy(selectedModelId = modelId) }
         }
     }

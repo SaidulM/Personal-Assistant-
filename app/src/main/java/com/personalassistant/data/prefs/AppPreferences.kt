@@ -23,7 +23,7 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 class AppPreferences(private val context: Context) {
 
     val activeProviderId: Flow<String> = context.dataStore.data.map {
-        it[ACTIVE_PROVIDER] ?: "groq"
+        it[ACTIVE_PROVIDER] ?: ""
     }
 
     val activeSessionId: Flow<Long> = context.dataStore.data.map {
@@ -98,6 +98,14 @@ class AppPreferences(private val context: Context) {
     /** Selected model per provider; "AUTO" means the provider's best free model. */
     suspend fun selectedModel(providerId: String): String =
         context.dataStore.data.first()[modelKey(providerId)] ?: AUTO
+
+    suspend fun discoveredAutoModel(providerId: String): String? =
+        context.dataStore.data.first()[stringPreferencesKey("auto_model_$providerId")]
+
+    suspend fun setDiscoveredAutoModel(providerId: String, modelId: String?) {
+        val key = stringPreferencesKey("auto_model_$providerId")
+        context.dataStore.edit { if (modelId == null) it.remove(key) else it[key] = modelId }
+    }
 
     suspend fun setActiveProvider(id: String) {
         context.dataStore.edit { it[ACTIVE_PROVIDER] = id }

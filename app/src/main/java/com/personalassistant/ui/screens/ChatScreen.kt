@@ -1,6 +1,8 @@
 package com.personalassistant.ui.screens
 
 import android.Manifest
+import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,6 +31,11 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
@@ -52,6 +59,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -93,6 +101,7 @@ fun ChatScreen(
     val scope = rememberCoroutineScope()
     var input by remember { mutableStateOf("") }
     var showModelMenu by remember { mutableStateOf(false) }
+    var showWebSearch by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     fun startTranscription() {
@@ -125,6 +134,10 @@ fun ChatScreen(
         }
     }
 
+    if (showWebSearch) {
+        WebSearchDialog(onDismiss = { showWebSearch = false })
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -141,6 +154,9 @@ fun ChatScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { showWebSearch = true }) {
+                        Icon(Icons.Default.Search, contentDescription = "Search the web")
+                    }
                     IconButton(onClick = onGoToLive) {
                         Icon(Icons.Default.GraphicEq, contentDescription = "Live voice")
                     }
@@ -246,8 +262,9 @@ private fun EmptyChat(agentName: String) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            "Hi, I'm $agentName.",
-            style = MaterialTheme.typography.headlineSmall
+            "Hello, I'm $agentName.",
+            style = MaterialTheme.typography.headlineMedium,
+            color = MaterialTheme.colorScheme.primary
         )
         Spacer(Modifier.height(8.dp))
         Text(
@@ -309,9 +326,9 @@ private fun MessageBubble(content: String, isUser: Boolean) {
                 .clip(RoundedCornerShape(16.dp)),
             colors = CardDefaults.cardColors(
                 containerColor = if (isUser) {
-                    MaterialTheme.colorScheme.primaryContainer
+                    MaterialTheme.colorScheme.surfaceVariant
                 } else {
-                    MaterialTheme.colorScheme.secondaryContainer
+                    Color.Transparent
                 }
             )
         ) {
@@ -365,7 +382,11 @@ private fun InputBar(
                 modifier = Modifier.padding(start = 12.dp, bottom = 4.dp)
             )
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant
+        ) { Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
             IconButton(onClick = onMicClick) {
                 Icon(
                     if (isListening) Icons.Default.MicOff else Icons.Default.Mic,
@@ -381,20 +402,60 @@ private fun InputBar(
                     Text(if (isListening) "Listening…" else "Message")
                 },
                 singleLine = false,
-                maxLines = 4
+                maxLines = 4,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Color.Transparent,
+                    unfocusedBorderColor = Color.Transparent
+                )
             )
             Spacer(Modifier.width(8.dp))
             IconButton(onClick = onSend, enabled = !isLoading && value.isNotBlank()) {
                 Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")
             }
-        }
+        } }
     }
+}
+
+@Composable
+private fun WebSearchDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var query by remember { mutableStateOf("") }
+    val openSearch: (String) -> Unit = { base ->
+        val url = base + Uri.encode(query.trim())
+        try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) { }
+        onDismiss()
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Web search") },
+        text = {
+            Column {
+                Text("This opens a browser. Results are not automatically sent to the assistant.")
+                OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text("Search query") })
+            }
+        },
+        confirmButton = {
+            Row {
+                TextButton(enabled = query.isNotBlank(), onClick = { openSearch("https://search.brave.com/search?q=") }) { Text("Brave") }
+                TextButton(enabled = query.isNotBlank(), onClick = { openSearch("https://duckduckgo.com/?q=") }) { Text("DuckDuckGo") }
+                TextButton(enabled = query.isNotBlank(), onClick = { openSearch("https://www.google.com/search?q=") }) { Text("Google") }
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
 
 @Composable
 private fun ModelPickerMenu(onDismiss: () -> Unit, onPick: (String, String) -> Unit) {
     val app = remember { PersonalAssistantApp.instance() }
     val configured = remember { app.container.repository.configuredProviders() }
+    val liveIds = remember { mutableStateMapOf<String, List<String>>() }
+    LaunchedEffect(configured) {
+        configured.forEach { provider ->
+            val key = app.container.keyStore.getKeys(provider.id).firstOrNull().orEmpty()
+            liveIds[provider.id] = app.container.client.fetchModelIds(provider, if (provider.requiresKey) key else "")
+        }
+    }
     DropdownMenu(expanded = true, onDismissRequest = onDismiss) {
         configured.forEach { provider ->
             DropdownMenuItem(
@@ -404,18 +465,23 @@ private fun ModelPickerMenu(onDismiss: () -> Unit, onPick: (String, String) -> U
             )
             DropdownMenuItem(
                 text = {
-                    Text("Auto — ${if (provider.bestFreeModel() != null) "free" else "default, may be paid"} (${provider.defaultModel().displayName})")
+                    Text("Auto — ${if (provider.bestFreeModel() != null) "available free model" else "default, may be paid"}")
                 },
                 trailingIcon = { Icon(Icons.Default.Check, contentDescription = null) },
                 onClick = { onPick(provider.id, AppPreferences.AUTO) }
             )
-            provider.models.forEach { model ->
+            val live = liveIds[provider.id].orEmpty()
+            val models = if (live.isEmpty()) provider.models else live.take(100).map { id ->
+                provider.modelById(id) ?: com.personalassistant.data.api.ModelInfo(id, id, id.endsWith(":free"))
+            }
+            models.forEach { model ->
                 DropdownMenuItem(
                     text = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(model.displayName)
                             Spacer(Modifier.width(8.dp))
-                            PriceBadge(isFree = model.isFree)
+                            if (provider.modelById(model.id) != null || model.id.endsWith(":free")) PriceBadge(isFree = model.isFree)
+                            else Text("Price unknown", style = MaterialTheme.typography.labelSmall)
                         }
                     },
                     onClick = { onPick(provider.id, model.id) }

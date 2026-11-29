@@ -56,7 +56,8 @@ class ProviderClient {
     suspend fun validateKey(provider: Provider, apiKey: String): Boolean =
         withContext(Dispatchers.IO) {
             val modelsOk = try {
-                val url = provider.baseUrl.trimEnd('/') + "/models"
+                // OpenRouter's /models is public, so it cannot validate a key.
+                val url = provider.baseUrl.trimEnd('/') + if (provider.id == "openrouter") "/auth/key" else "/models"
                 val builder = Request.Builder().url(url).get()
                 applyAuth(builder, provider, apiKey)
                 http.newCall(builder.build()).execute().use { response ->
@@ -350,7 +351,7 @@ class ProviderClient {
         }
         val friendly = when (code) {
             401, 403 -> "Invalid or expired API key."
-            404 -> "Model or endpoint not found. Check the selected model."
+            404 -> "Model or endpoint not found. Open Settings → Providers, refresh the model list and select an available model for this provider."
             429 -> "Rate limit reached. Wait a moment or use another key."
             500, 502, 503, 504 -> "The provider's server is having trouble. Try again shortly."
             else -> detail ?: "Request failed (HTTP $code)."

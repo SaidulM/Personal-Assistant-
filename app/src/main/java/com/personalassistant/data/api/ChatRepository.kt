@@ -99,7 +99,9 @@ class ChatRepository(
         val selected = prefs.selectedModel(provider.id)
         return if (selected == AppPreferences.AUTO) {
             // No explicit choice -> best FREE model (falls back to best overall).
-            provider.defaultModel()
+            val discovered = prefs.discoveredAutoModel(provider.id)
+            if (discovered.isNullOrBlank() || discovered == AutoModelResolver.NO_KNOWN_MODEL) provider.defaultModel()
+            else provider.modelById(discovered) ?: ModelInfo(discovered, discovered, isFree = discovered.endsWith(":free"))
         } else {
             provider.modelById(selected) ?: ModelInfo(selected, selected, isFree = false)
         }
@@ -172,8 +174,16 @@ class ChatRepository(
         ) { providerId, key ->
             val candidate = ProviderCatalog.byId(providerId)
                 ?: throw ProviderException("Provider is not available.")
+            if (prefs.selectedModel(providerId) == AppPreferences.AUTO &&
+                prefs.discoveredAutoModel(providerId) == AutoModelResolver.NO_KNOWN_MODEL) {
+                throw ProviderException("No supported automatic model was found for ${candidate.name}. Open Settings → Providers, refresh models and choose one available to your account.")
+            }
             val candidateModel = activeModel(candidate)
-            val reply = streamWithKeyRotation(candidate, candidateModel.id, listOf(key), aiMessages, temperature, onToken)
+            val reply = try {
+                streamWithKeyRotation(candidate, candidateModel.id, listOf(key), aiMessages, temperature, onToken)
+            } catch (e: ProviderException) {
+                throw ProviderException("${candidate.name} / ${candidateModel.id}: ${e.message}", e.statusCode, e.partialResponse)
+            }
             usedProvider = candidate
             usedModel = candidateModel
             reply

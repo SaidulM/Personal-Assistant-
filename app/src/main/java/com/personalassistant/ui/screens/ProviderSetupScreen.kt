@@ -135,7 +135,8 @@ fun ProviderSetupScreen() {
                     onRemoveKey = { viewModel.removeKey(state.provider.id, it) },
                     onMoveKey = { from, to -> viewModel.moveKey(state.provider.id, from, to) },
                     onSelectModel = { viewModel.selectModel(state.provider.id, it) },
-                    onSetActive = { viewModel.setActive(state.provider.id) }
+                    onSetActive = { viewModel.setActive(state.provider.id) },
+                    onRefreshModels = { viewModel.fetchLiveModels(state.provider.id) }
                 )
             }
         }
@@ -152,7 +153,8 @@ private fun ProviderCard(
     onRemoveKey: (String) -> Unit,
     onMoveKey: (Int, Int) -> Unit,
     onSelectModel: (String) -> Unit,
-    onSetActive: () -> Unit
+    onSetActive: () -> Unit,
+    onRefreshModels: () -> Unit
 ) {
     var expanded by remember { mutableStateOf(state.savedKeys.isNotEmpty()) }
     val provider = state.provider
@@ -295,12 +297,14 @@ private fun ProviderCard(
                 if (configured) {
                     Spacer(Modifier.height(12.dp))
                     Text("Model", style = MaterialTheme.typography.titleSmall)
+                    Text("Auto uses a known free model available from this provider when possible. Prices and access can change.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = onRefreshModels, enabled = !state.isFetchingModels) { Text("Refresh available models") }
                     ModelRow(
-                        label = "Auto — ${if (provider.bestFreeModel() != null) "free" else "default, may be paid"} (${provider.defaultModel().displayName})",
+                        label = "Auto — ${if (provider.bestFreeModel() != null) "known free when available" else "default, may be paid"}",
                         selected = state.selectedModelId == AppPreferences.AUTO,
                         onClick = { onSelectModel(AppPreferences.AUTO) }
                     )
-                    state.displayModels().forEach { model ->
+                    state.displayModels().filter { state.liveModelIds.isEmpty() || it.id in state.liveModelIds }.forEach { model ->
                         ModelRow(
                             label = model.displayName,
                             isFree = if (provider.models.any { it.id == model.id }) model.isFree else null,

@@ -2,6 +2,10 @@ package com.personalassistant.ui.navigation
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.GraphicEq
@@ -37,13 +41,16 @@ private val tabs = listOf(
     Tab("settings", R.string.tab_settings, Icons.Default.Settings)
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppNav() {
     var currentRoute by remember { mutableStateOf("chat") }
 
+    val keyboardVisible = WindowInsets.isImeVisible
     Scaffold(
+        modifier = Modifier.imePadding(),
         bottomBar = {
-            NavigationBar {
+            if (!keyboardVisible) NavigationBar {
                 tabs.forEach { tab ->
                     NavigationBarItem(
                         selected = currentRoute == tab.route || (tab.route == "settings" && currentRoute in listOf("providers", "memory")),

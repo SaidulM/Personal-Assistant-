@@ -150,9 +150,9 @@ jobs:
       - name: Publish tested preview APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-preview-2.2
+          tag_name: android-preview-2.3
           target_commitish: ${{ github.sha }}
-          name: Android 2.2 preview (debug APK)
+          name: Android 2.3 preview (debug APK)
           prerelease: true
           body: |
             Experimental debug build. Requires Android 11 or later.

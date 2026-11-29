@@ -67,3 +67,17 @@ older excerpts are selected lexically in addition to the editable summaries and 
 messages. The full history stays in Room, but no context or summary can guarantee
 perfect recall; retrieved context is limited by token budget. The assistant cannot see
 images or device content unless those are explicitly supplied through a supported feature.
+
+## Provider selection and web search
+
+Saving a checked API key activates that provider. Auto model selection prefers a
+known free model in its latest discovered model list. If discovery succeeds but no
+known suitable model is found, choose an accessible model manually instead of silently
+using a different provider or a potentially paid model. If discovery is unavailable,
+the catalog default is used and may be outdated. A successful key check does not prove
+that every model is available to that account.
+
+The chat search button opens Brave, DuckDuckGo or Google in the device browser with a
+user-entered query. The browser results are not read by the assistant. This app does
+not yet have screen vision, cross-app automation, notification stop controls, or OAuth
+connectors, and it cannot perform payments, enter credentials, or operate other apps.
