@@ -15,8 +15,9 @@ pricing and free-tier quotas change: check the provider before use.
   Catalogued free/paid labels are estimates, not a billing guarantee. Discovered model
   pricing is unknown. Provider APIs and model identifiers can change.
 - History and editable per-chat/global summaries use Room. Older messages are folded
-  into chunks by the selected model, which makes additional API calls; this is a
-  lightweight LangChain-style implementation, **not the LangChain library**. Summaries
+  into chunks by the selected model, which makes additional API calls. Context
+  uses LangChain4j message types; summarization and retrieval are implemented locally.
+  Summaries
   can omit details and do not guarantee perfect recall or lower rate-limit use.
 - Optional Bengali translation sends text to the third-party MyMemory service as well
   as the AI provider. It is off by default. Avoid using it for sensitive text. The
