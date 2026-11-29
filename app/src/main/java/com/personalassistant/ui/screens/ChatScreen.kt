@@ -360,7 +360,8 @@ private fun ModelPickerMenu(onDismiss: () -> Unit, onPick: (String, String) -> U
             DropdownMenuItem(
                 text = { Text(provider.name, style = MaterialTheme.typography.labelLarge) },
                 onClick = {},
-                enabled = false
+                enabled = false,
+                expanded = false
             )
             DropdownMenuItem(
                 text = {
@@ -369,7 +370,8 @@ private fun ModelPickerMenu(onDismiss: () -> Unit, onPick: (String, String) -> U
                     }
                 },
                 trailingIcon = { Icon(Icons.Default.Check, contentDescription = null) },
-                onClick = { onPick(provider.id, AppPreferences.AUTO) }
+                onClick = { onPick(provider.id, AppPreferences.AUTO) },
+                expanded = false
             )
             provider.models.forEach { model ->
                 DropdownMenuItem(
@@ -380,7 +382,8 @@ private fun ModelPickerMenu(onDismiss: () -> Unit, onPick: (String, String) -> U
                             PriceBadge(isFree = model.isFree)
                         }
                     },
-                    onClick = { onPick(provider.id, model.id) }
+                    onClick = { onPick(provider.id, model.id) },
+                    expanded = false
                 )
             }
         }
@@ -392,7 +395,6 @@ fun PriceBadge(isFree: Boolean) {
     AssistChip(
         onClick = {},
         enabled = false,
-        expanded = false,
         label = {
             Text(
                 if (isFree) "FREE" else "PAID",
