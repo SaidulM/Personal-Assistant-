@@ -56,7 +56,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personalassistant.PersonalAssistantApp
 import com.personalassistant.data.api.ProviderCatalog
@@ -390,6 +392,7 @@ fun PriceBadge(isFree: Boolean) {
     AssistChip(
         onClick = {},
         enabled = false,
+        expanded = false,
         label = {
             Text(
                 if (isFree) "FREE" else "PAID",

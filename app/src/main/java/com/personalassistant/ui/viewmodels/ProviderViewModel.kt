@@ -10,6 +10,7 @@ import com.personalassistant.data.prefs.AppPreferences
 import com.personalassistant.data.prefs.SecureKeyStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 enum class CheckState { Idle, Checking, Valid, Invalid }
@@ -140,7 +141,7 @@ class ProviderViewModel(
 
 private suspend fun kotlinx.coroutines.flow.Flow<String>.firstOrNull(): String? =
     try {
-        kotlinx.coroutines.flow.first(this)
+        first()
     } catch (_: Exception) {
         null
     }

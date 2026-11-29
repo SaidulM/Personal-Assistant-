@@ -12,10 +12,9 @@ import com.personalassistant.ui.voice.VoiceHelper
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 data class ChatUiState(
@@ -212,7 +211,7 @@ class ChatViewModel(
 
 private suspend fun kotlinx.coroutines.flow.Flow<Boolean>.firstOrNull(): Boolean? =
     try {
-        kotlinx.coroutines.flow.first(this)
+        first()
     } catch (_: Exception) {
         null
     }
