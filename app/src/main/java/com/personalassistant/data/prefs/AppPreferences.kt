@@ -82,6 +82,11 @@ class AppPreferences(private val context: Context) {
     val fallbackOrder: Flow<List<String>> = context.dataStore.data.map { p ->
         p[FALLBACK_ORDER].orEmpty().split(',').filter { it.isNotBlank() }.distinct()
     }
+    suspend fun fallbackKeyOffset(providerId: String): Int =
+        context.dataStore.data.first()[intPreferencesKey("fallback_offset_$providerId")] ?: 0
+    suspend fun setFallbackKeyOffset(providerId: String, offset: Int) {
+        context.dataStore.edit { it[intPreferencesKey("fallback_offset_$providerId")] = offset }
+    }
     suspend fun setFallbackOrder(ids: List<String>) {
         context.dataStore.edit { it[FALLBACK_ORDER] = ids.distinct().joinToString(",") }
     }

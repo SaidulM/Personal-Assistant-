@@ -155,7 +155,9 @@ class ChatRepository(
                 val candidate = ProviderCatalog.byId(id)
                 if (candidate == null) emptyList() else keyStore.getKeys(id)
             },
-            onPromote = { id -> prefs.setActiveProvider(id) }
+            onPromote = { id -> prefs.setActiveProvider(id) },
+            startAt = { id -> prefs.fallbackKeyOffset(id) },
+            onKeyFailure = { id, next -> prefs.setFallbackKeyOffset(id, next) }
         ) { providerId, key ->
             val candidate = ProviderCatalog.byId(providerId)
                 ?: throw ProviderException("Provider is not available.")

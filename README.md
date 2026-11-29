@@ -46,3 +46,20 @@ branch APKs as workflow artifacts; only main publishes the debug `latest-apk` as
 That existing debug APK may be an older build and is not a verified v2 release.
 
 Add providers in `ProviderCatalog.kt` and provider protocols in `ProviderClient.kt`.
+
+## Fallback behavior
+
+Configure providers, keys, and their order under Settings → Providers, keys & fallback
+order. Within each provider keys are attempted in the chosen order; after three failed
+attempts the next enabled, configured provider is selected as active. Across subsequent
+requests the key cursor advances so even keys beyond the first three can be reached.
+No automatic fallback happens after a reply has started streaming (to avoid repeating
+partial output); retry manually. Three attempts may create charges or consume quota.
+Remove or disable providers you do not authorize as fallbacks.
+
+Context assembly uses LangChain4j's message abstractions, with the existing Android
+Room store and OkHttp provider adapters rather than LangChain agents or tools. Relevant
+older excerpts are selected lexically in addition to the editable summaries and recent
+messages. The full history stays in Room, but no context or summary can guarantee
+perfect recall; retrieved context is limited by token budget. The assistant cannot see
+images or device content unless those are explicitly supplied through a supported feature.

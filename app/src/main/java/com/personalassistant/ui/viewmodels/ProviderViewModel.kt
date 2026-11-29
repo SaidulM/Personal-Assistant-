@@ -136,6 +136,7 @@ class ProviderViewModel(
 
     fun moveKey(providerId: String, from: Int, to: Int) {
         keyStore.moveKey(providerId, from, to)
+        viewModelScope.launch { prefs.setFallbackKeyOffset(providerId, 0) }
         refresh()
     }
 

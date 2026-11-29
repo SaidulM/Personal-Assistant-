@@ -9,6 +9,8 @@ class FallbackRunner {
         providers: List<String>,
         keysFor: (String) -> List<String>,
         onPromote: suspend (String) -> Unit,
+        startAt: suspend (String) -> Int = { 0 },
+        onKeyFailure: suspend (String, Int) -> Unit = { _, _ -> },
         attempt: suspend (String, String) -> T
     ): T {
         var last: ProviderException? = null
@@ -16,15 +18,18 @@ class FallbackRunner {
             val keys = keysFor(provider)
             if (keys.isEmpty()) continue
             if (providerIndex > 0) onPromote(provider)
+            val offset = startAt(provider).coerceAtLeast(0) % keys.size
             repeat(3) { n ->
+                val index = (offset + n) % keys.size
                 try {
-                    return attempt(provider, keys[n % keys.size])
+                    return attempt(provider, keys[index])
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: ProviderException) {
                     // Never replay if any part of the answer reached the user.
                     if (e.partialResponse) throw e
                     last = e
+                    onKeyFailure(provider, (index + 1) % keys.size)
                 }
             }
         }

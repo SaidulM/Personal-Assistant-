@@ -21,6 +21,19 @@ class FallbackRunnerTest {
         assertEquals(listOf("a:a1", "a:a2", "a:a1", "b:b1"), calls)
         assertEquals(listOf("b"), promotions)
     }
+    @Test fun resumesFromSavedKeyOffset() = runTest {
+        var offset = 0
+        val calls = mutableListOf<String>()
+        repeat(2) {
+            try {
+                FallbackRunner().run(listOf("a"), { listOf("1", "2", "3", "4") }, {},
+                    startAt = { offset }, onKeyFailure = { _, next -> offset = next }) { _, key ->
+                    calls.add(key); throw ProviderException("failed")
+                }
+            } catch (_: ProviderException) { }
+        }
+        assertEquals(listOf("1", "2", "3", "4", "1", "2"), calls)
+    }
     @Test fun partialStreamNeverRetries() = runTest {
         var count = 0
         try {
