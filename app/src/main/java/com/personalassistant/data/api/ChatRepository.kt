@@ -174,7 +174,14 @@ class ChatRepository(
         ) { providerId, key ->
             val candidate = ProviderCatalog.byId(providerId)
                 ?: throw ProviderException("Provider is not available.")
-            if (prefs.selectedModel(providerId) == AppPreferences.AUTO &&
+            val selection = prefs.selectedModel(providerId)
+            if (selection == AppPreferences.AUTO && prefs.discoveredAutoModel(providerId) == null) {
+                // Existing installations may have saved keys before live discovery
+                // existed. Discover on first use as well as after a new key is saved.
+                val ids = client.fetchModelIds(candidate, if (candidate.requiresKey) key else "")
+                if (ids.isNotEmpty()) prefs.setDiscoveredAutoModel(providerId, AutoModelResolver.resolve(candidate, ids))
+            }
+            if (selection == AppPreferences.AUTO &&
                 prefs.discoveredAutoModel(providerId) == AutoModelResolver.NO_KNOWN_MODEL) {
                 throw ProviderException("No supported automatic model was found for ${candidate.name}. Open Settings → Providers, refresh models and choose one available to your account.")
             }
