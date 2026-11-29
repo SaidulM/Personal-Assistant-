@@ -255,7 +255,7 @@ class ProviderClient {
             }
         }
         awaitClose { call.cancel(); readerJob.cancel() }
-    }.flowOn(Dispatchers.IO)
+    }
 
     private fun openAiStreamCall(
         provider: Provider,
