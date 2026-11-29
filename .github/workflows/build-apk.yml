@@ -94,6 +94,7 @@ jobs:
           disable-animations: true
           script: |
             ./gradlew connectedDebugAndroidTest --stacktrace > /tmp/android-test.log 2>&1 || { tail -120 /tmp/android-test.log; exit 1; }
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell am start -n com.personalassistant.debug/com.personalassistant.MainActivity > /tmp/app-launch.log 2>&1
             sleep 10
             adb shell pidof com.personalassistant.debug >> /tmp/app-launch.log 2>&1 || { adb logcat -d > /tmp/app-logcat.log; exit 1; }
@@ -116,7 +117,7 @@ jobs:
                   with open(path) as f: text = f.read()
                   if 'logcat' in path:
                       lines = text.splitlines()
-                      indexes = [i for i, line in enumerate(lines) if 'FATAL EXCEPTION' in line or 'AndroidRuntime' in line]
+                      indexes = [i for i, line in enumerate(lines) if 'FATAL EXCEPTION' in line]
                       text = '\n'.join(lines[max(0, indexes[0]-1):indexes[0]+30]) if indexes else 'No AndroidRuntime crash found'
                   print('::error::' + path + ': ' + text[-4000:].replace('%', '%25').replace('\n', '%0A').replace('\r', '%0D'))
               except FileNotFoundError: pass
