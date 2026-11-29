@@ -2,6 +2,11 @@ package com.personalassistant
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.personalassistant.data.api.*
+import com.personalassistant.data.agent.langChainStream
+import com.personalassistant.data.agent.SessionSnapshotMemory
+import com.personalassistant.data.agent.HistoryRetriever
+import com.personalassistant.data.db.MessageEntity
+import dev.langchain4j.rag.query.Query
 import dev.langchain4j.data.message.UserMessage
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -24,7 +29,13 @@ class ProviderAndroidTest {
                 AuthStyle.BEARER, listOf(ModelInfo("model", "model", true)), "model",
                 keyHint = "", keyHelpUrl = "")
             val message = UserMessage.from("Hello")
-            val response = ProviderClient().streamChat(provider, "model", "test-key",
+            val memory = SessionSnapshotMemory(9)
+            memory.add(message)
+            assertEquals("Hello", (memory.messages().first() as UserMessage).singleText())
+            val retrieved = HistoryRetriever(listOf(MessageEntity(sessionId = 9, role = "user", content = "Bengali language preference")))
+                .retrieve(Query.from("Bengali"))
+            assertEquals(1, retrieved.size)
+            val response = langChainStream(ProviderClient(), provider, "model", "test-key",
                 listOf(ChatMessageDto("user", message.singleText())), 0.7).toList().joinToString("")
             assertEquals("Hello from mock", response)
             assertEquals("Bearer test-key", server.takeRequest().getHeader("Authorization"))

@@ -1,6 +1,7 @@
 package com.personalassistant.data
 
 import com.personalassistant.data.api.*
+import com.personalassistant.data.agent.langChainStream
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
@@ -22,7 +23,7 @@ class ProviderClientTest {
                 "data: {\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\n" +
                 "data: {\"choices\":[{\"delta\":{\"content\":\" world\"}}]}\n\n" +
                 "data: [DONE]\n\n"))
-            val chunks = ProviderClient().streamChat(provider(server.url("/v1").toString()), "model", "secret",
+            val chunks = langChainStream(ProviderClient(), provider(server.url("/v1").toString()), "model", "secret",
                 listOf(ChatMessageDto("user", "test")), 0.7).toList()
             assertEquals("Hello world", chunks.joinToString(""))
             val request = server.takeRequest()

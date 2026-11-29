@@ -137,3 +137,25 @@ jobs:
           name: emulator-test-report
           path: app/build/reports/androidTests/connected/
           if-no-files-found: ignore
+
+  publish-preview:
+    if: github.ref == 'refs/heads/arena/c476052e-personal-assistant'
+    needs: [build, emulator-smoke]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-debug
+          path: preview
+      - name: Publish tested preview APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-preview-2.2
+          target_commitish: ${{ github.sha }}
+          name: Android 2.2 preview (debug APK)
+          prerelease: true
+          body: |
+            Experimental debug build. Requires Android 11 or later.
+            The debug signing key may differ from previous builds, so upgrading an existing installation may fail. Do not uninstall without understanding that locally stored data can be lost.
+            Model access and billing depend on the provider; voice and real API keys require device testing.
+          files: preview/app-debug.apk

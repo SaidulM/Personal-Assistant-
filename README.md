@@ -15,8 +15,10 @@ pricing and free-tier quotas change: check the provider before use.
   Catalogued free/paid labels are estimates, not a billing guarantee. Discovered model
   pricing is unknown. Provider APIs and model identifiers can change.
 - History and editable per-chat/global summaries use Room. Older messages are folded
-  into chunks by the selected model, which makes additional API calls. Context
-  uses LangChain4j message types; summarization and retrieval are implemented locally.
+  into chunks by the selected model, which makes additional API calls. The request
+  uses LangChain4j ChatMemory, ContentRetriever, PromptTemplate and a streaming model
+  adapter; the archive and lexical retriever remain local. Summarization runs in the
+  background, and is retried on a later message if interrupted.
   Summaries
   can omit details and do not guarantee perfect recall or lower rate-limit use.
 - Optional Bengali translation sends text to the third-party MyMemory service as well
@@ -58,8 +60,9 @@ No automatic fallback happens after a reply has started streaming (to avoid repe
 partial output); retry manually. Three attempts may create charges or consume quota.
 Remove or disable providers you do not authorize as fallbacks.
 
-Context assembly uses LangChain4j's message abstractions, with the existing Android
-Room store and OkHttp provider adapters rather than LangChain agents or tools. Relevant
+The chat pipeline implements LangChain4j's ChatMemory, ContentRetriever and streaming
+model interfaces over Room and OkHttp; it does not include autonomous agent tools,
+vector embeddings, browsing or Python LangChain. Relevant
 older excerpts are selected lexically in addition to the editable summaries and recent
 messages. The full history stays in Room, but no context or summary can guarantee
 perfect recall; retrieved context is limited by token budget. The assistant cannot see

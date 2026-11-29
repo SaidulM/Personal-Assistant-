@@ -280,7 +280,7 @@ fun SettingsScreen(onProviders: () -> Unit, onMemory: () -> Unit) {
             }
 
             Text(
-                "Personal Assistant v2.0 · Android 11+ · AI requests are sent to your selected provider.",
+                "Personal Assistant v2.2 · Android 11+ · AI requests are sent to your selected provider.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

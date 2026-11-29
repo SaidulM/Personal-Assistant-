@@ -1,6 +1,7 @@
 package com.personalassistant.data.api
 
 import com.personalassistant.data.agent.FallbackRunner
+import com.personalassistant.data.agent.langChainStream
 import com.personalassistant.data.db.AppDatabase
 import com.personalassistant.data.db.ChatSessionEntity
 import com.personalassistant.data.db.MessageEntity
@@ -8,6 +9,12 @@ import com.personalassistant.data.memory.MemoryManager
 import com.personalassistant.data.prefs.AppPreferences
 import com.personalassistant.data.prefs.SecureKeyStore
 import com.personalassistant.data.translate.Translator
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 
@@ -29,6 +36,10 @@ class ChatRepository(
     private val memory: MemoryManager,
     private val translator: Translator
 ) {
+
+    // Serialize background summary writes to avoid overlapping refreshes.
+    private val memoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val summaryMutex = Mutex()
 
     // -----------------------------------------------------------------------
     // Sessions / history
@@ -181,17 +192,26 @@ class ChatRepository(
         )
         db.chatSessionDao().touch(sessionId)
 
-        // 7) Update memory (best-effort, never blocks the reply).
-        try {
-            val before = db.memoryStateDao().get(sessionId)?.summarizedCount ?: 0
-            memory.maybeSummarizeSession(sessionId) { prompt ->
-                summarizeCall(usedProvider, usedModel.id, keyStore.getKeys(usedProvider.id), prompt)
+        // Return the visible answer without waiting for summary API calls.
+        // If the process stops, the untouched history can be summarized later.
+        memoryScope.launch {
+            summaryMutex.withLock {
+                try {
+                    if (db.chatSessionDao().get(sessionId) == null) return@withLock
+                    val before = db.memoryStateDao().get(sessionId)?.summarizedCount ?: 0
+                    memory.maybeSummarizeSession(sessionId) { prompt ->
+                        summarizeCall(usedProvider, usedModel.id, keyStore.getKeys(usedProvider.id), prompt)
+                    }
+                    if (db.chatSessionDao().get(sessionId) != null &&
+                        (db.memoryStateDao().get(sessionId)?.summarizedCount ?: 0) > before) {
+                        memory.refreshGlobalSummary { prompt ->
+                            summarizeCall(usedProvider, usedModel.id, keyStore.getKeys(usedProvider.id), prompt)
+                        }
+                    }
+                } catch (cancel: kotlinx.coroutines.CancellationException) {
+                    throw cancel
+                } catch (_: Exception) { /* Keep the full archive for a later attempt. */ }
             }
-            if ((db.memoryStateDao().get(sessionId)?.summarizedCount ?: 0) > before) {
-                memory.refreshGlobalSummary { prompt -> summarizeCall(usedProvider, usedModel.id, keyStore.getKeys(usedProvider.id), prompt) }
-            }
-        } catch (_: Exception) {
-            // Memory refresh is optional — ignore failures silently.
         }
 
         return displayReply
@@ -211,7 +231,7 @@ class ChatRepository(
         for (key in attempts) {
             val received = StringBuilder()
             try {
-                client.streamChat(provider, modelId, key, messages, temperature)
+                langChainStream(client, provider, modelId, key, messages, temperature)
                     .collect { chunk ->
                         received.append(chunk)
                         onToken(chunk)

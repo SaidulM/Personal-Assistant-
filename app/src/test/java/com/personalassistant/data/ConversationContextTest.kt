@@ -1,0 +1,31 @@
+package com.personalassistant.data
+
+import com.personalassistant.data.agent.HistoryRetriever
+import com.personalassistant.data.agent.SessionSnapshotMemory
+import com.personalassistant.data.db.MessageEntity
+import dev.langchain4j.data.message.SystemMessage
+import dev.langchain4j.data.message.UserMessage
+import dev.langchain4j.rag.query.Query
+import org.junit.Assert.*
+import org.junit.Test
+
+class ConversationContextTest {
+    @Test fun memoryKeepsUserMessagesAndOnlyOneSystemMessage() {
+        val memory = SessionSnapshotMemory(42)
+        memory.add(SystemMessage.from("old")); memory.add(UserMessage.from("hello"))
+        memory.add(SystemMessage.from("new"))
+        assertEquals(42L, memory.id())
+        assertEquals(2, memory.messages().size)
+        assertEquals("new", (memory.messages().last() as SystemMessage).text())
+        memory.clear()
+        assertTrue(memory.messages().isEmpty())
+    }
+    @Test fun retrievalFiltersRanksAndLimits() {
+        val history = (1..6).map { MessageEntity(sessionId = 3, role = "user", content = "Bengali tea number $it") } +
+            MessageEntity(sessionId = 3, role = "user", content = "unrelated")
+        val results = HistoryRetriever(history).retrieve(Query.from("Bengali tea"))
+        assertEquals(4, results.size)
+        assertTrue(results.first().textSegment().text().contains("number 6"))
+        assertTrue(HistoryRetriever(history).retrieve(Query.from("doesnotexist")).isEmpty())
+    }
+}
