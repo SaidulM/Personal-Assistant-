@@ -50,7 +50,7 @@ fun AppNav() {
     Scaffold(
         modifier = Modifier.imePadding(),
         bottomBar = {
-            if (!keyboardVisible) NavigationBar {
+            if (!keyboardVisible && currentRoute != "live") NavigationBar {
                 tabs.forEach { tab ->
                     NavigationBarItem(
                         selected = currentRoute == tab.route || (tab.route == "settings" && currentRoute in listOf("providers", "memory")),
