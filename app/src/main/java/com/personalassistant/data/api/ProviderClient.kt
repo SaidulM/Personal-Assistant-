@@ -1,0 +1,172 @@
+package com.personalassistant.data.api
+
+import com.google.gson.Gson
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.MediaType.Companion.toMediaType
+import java.util.concurrent.TimeUnit
+
+/**
+ * Talks to provider HTTP APIs. API keys are attached here at request time only —
+ * they are never written to disk in plain text, never logged, and never baked
+ * into the app. Logging interceptor is capped at BASIC (no headers/body) and
+ * only in debug builds; release builds strip all Log calls via ProGuard.
+ */
+class ProviderClient {
+
+    private val gson = Gson()
+    private val jsonMedia = "application/json".toMediaType()
+
+    private val http: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(120, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .addInterceptor { chain ->
+            chain.proceed(
+                chain.request().newBuilder()
+                    .header("User-Agent", "PersonalAssistant/1.0")
+                    .build()
+            )
+        }
+        .build()
+
+    /**
+     * Validates an API key with a cheap GET /models call.
+     * Returns true only when the provider accepts the key.
+     */
+    suspend fun validateKey(provider: Provider, apiKey: String): Boolean =
+        withContext(Dispatchers.IO) {
+            try {
+                val url = provider.baseUrl.trimEnd('/') + "/models"
+                val builder = Request.Builder().url(url).get()
+                applyAuth(builder, provider, apiKey)
+                http.newCall(builder.build()).execute().use { it.isSuccessful }
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+    /** Fetches the live model ids the key can access (for discovery). */
+    suspend fun fetchModelIds(provider: Provider, apiKey: String): List<String> =
+        withContext(Dispatchers.IO) {
+            try {
+                val url = provider.baseUrl.trimEnd('/') + "/models"
+                val builder = Request.Builder().url(url).get()
+                applyAuth(builder, provider, apiKey)
+                http.newCall(builder.build()).execute().use { response ->
+                    if (!response.isSuccessful) return@use emptyList()
+                    val body = response.body?.string() ?: return@use emptyList()
+                    val parsed = gson.fromJson(body, ModelsResponse::class.java)
+                    parsed.data?.mapNotNull { it.id } ?: emptyList()
+                }
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+
+    /**
+     * Sends the conversation to the provider and returns the assistant reply text.
+     * Throws [ProviderException] with a user-friendly message on failure.
+     */
+    suspend fun chat(
+        provider: Provider,
+        model: String,
+        apiKey: String,
+        messages: List<ChatMessageDto>,
+        temperature: Double
+    ): String = withContext(Dispatchers.IO) {
+        if (provider.authStyle == AuthStyle.ANTHROPIC) {
+            anthropicChat(provider, model, apiKey, messages, temperature)
+        } else {
+            openAiChat(provider, model, apiKey, messages, temperature)
+        }
+    }
+
+    private fun openAiChat(
+        provider: Provider,
+        model: String,
+        apiKey: String,
+        messages: List<ChatMessageDto>,
+        temperature: Double
+    ): String {
+        val url = provider.baseUrl.trimEnd('/') + "/chat/completions"
+        val requestBody = gson.toJson(
+            ChatCompletionRequest(model = model, messages = messages, temperature = temperature)
+        ).toRequestBody(jsonMedia)
+
+        val builder = Request.Builder().url(url).post(requestBody)
+        applyAuth(builder, provider, apiKey)
+
+        http.newCall(builder.build()).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw parseError(response.code, body)
+            val parsed = gson.fromJson(body, ChatCompletionResponse::class.java)
+            return parsed.choices?.firstOrNull()?.message?.content
+                ?: throw ProviderException("The model returned an empty reply. Try another model.")
+        }
+    }
+
+    private fun anthropicChat(
+        provider: Provider,
+        model: String,
+        apiKey: String,
+        messages: List<ChatMessageDto>,
+        temperature: Double
+    ): String {
+        val system = messages.firstOrNull { it.role == "system" }?.content
+        val convo = messages.filter { it.role != "system" }
+        val url = provider.baseUrl.trimEnd('/') + "/messages"
+        val requestBody = gson.toJson(
+            AnthropicRequest(
+                model = model,
+                max_tokens = 2048,
+                messages = convo,
+                system = system,
+                temperature = temperature
+            )
+        ).toRequestBody(jsonMedia)
+
+        val builder = Request.Builder().url(url).post(requestBody)
+        applyAuth(builder, provider, apiKey)
+
+        http.newCall(builder.build()).execute().use { response ->
+            val body = response.body?.string().orEmpty()
+            if (!response.isSuccessful) throw parseError(response.code, body)
+            val parsed = gson.fromJson(body, AnthropicResponse::class.java)
+            return parsed.content?.firstOrNull { it.type == "text" }?.text
+                ?: throw ProviderException("The model returned an empty reply. Try another model.")
+        }
+    }
+
+    private fun applyAuth(builder: Request.Builder, provider: Provider, apiKey: String) {
+        when (provider.authStyle) {
+            AuthStyle.BEARER -> if (apiKey.isNotBlank()) {
+                builder.header("Authorization", "Bearer $apiKey")
+            }
+            AuthStyle.ANTHROPIC -> {
+                builder.header("x-api-key", apiKey)
+                builder.header("anthropic-version", "2023-06-01")
+            }
+            AuthStyle.NONE -> Unit
+        }
+    }
+
+    private fun parseError(code: Int, body: String): ProviderException {
+        val detail = try {
+            gson.fromJson(body, ApiErrorResponse::class.java)?.error?.message
+        } catch (_: Exception) {
+            null
+        }
+        val friendly = when (code) {
+            401, 403 -> "Invalid or expired API key."
+            404 -> "Model or endpoint not found. Check the selected model."
+            429 -> "Rate limit reached. Wait a moment or use another key."
+            500, 502, 503, 504 -> "The provider's server is having trouble. Try again shortly."
+            else -> detail ?: "Request failed (HTTP $code)."
+        }
+        return ProviderException(friendly, code)
+    }
+}
