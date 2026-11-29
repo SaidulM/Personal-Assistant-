@@ -47,7 +47,7 @@ jobs:
         if: failure()
         run: |
           if [ -f "$RUNNER_TEMP/build.log" ]; then
-            grep '^e: ' "$RUNNER_TEMP/build.log" | head -80 | while IFS= read -r line; do
+            grep -E '^e: |^Caused by:|^\* What went wrong:|^Execution failed|^A problem occurred|^> (Could not|Execution failed|Task :.* FAILED)' "$RUNNER_TEMP/build.log" | head -80 | while IFS= read -r line; do
               echo "::error::${line//%/%25}"
             done || true
           fi

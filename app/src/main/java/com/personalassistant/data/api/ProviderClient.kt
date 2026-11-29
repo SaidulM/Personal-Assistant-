@@ -6,7 +6,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.channels.trySendBlocking
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -222,36 +223,38 @@ class ProviderClient {
             openAiStreamCall(provider, model, apiKey, messages, temperature)
         }
 
-        try {
-            call.execute().use { response ->
-                val body = response.body
-                if (!response.isSuccessful || body == null) {
-                    val errBody = body?.string().orEmpty()
-                    close(parseError(response.code, errBody))
-                    return@use
-                }
-                val reader = BufferedReader(InputStreamReader(body.byteStream(), Charsets.UTF_8))
-                var line: String?
-                while (reader.readLine().also { line = it } != null) {
-                    val l = line!!.trim()
-                    if (!l.startsWith("data:")) continue
-                    val data = l.removePrefix("data:").trim()
-                    if (data == "[DONE]") break
-                    val chunk = if (provider.authStyle == AuthStyle.ANTHROPIC) {
-                        parseAnthropicChunk(data)
-                    } else {
-                        parseOpenAiChunk(data)
+        val readerJob = launch(Dispatchers.IO) {
+            try {
+                call.execute().use { response ->
+                    val body = response.body
+                    if (!response.isSuccessful || body == null) {
+                        close(parseError(response.code, body?.string().orEmpty()))
+                        return@launch
                     }
-                    if (chunk.isNotEmpty()) trySendBlocking(chunk).getOrThrow()
+                    val reader = BufferedReader(InputStreamReader(body.byteStream(), Charsets.UTF_8))
+                    var line: String?
+                    while (reader.readLine().also { line = it } != null) {
+                        val l = line!!.trim()
+                        if (!l.startsWith("data:")) continue
+                        val data = l.removePrefix("data:").trim()
+                        if (data == "[DONE]") break
+                        val chunk = if (provider.authStyle == AuthStyle.ANTHROPIC) {
+                            parseAnthropicChunk(data)
+                        } else {
+                            parseOpenAiChunk(data)
+                        }
+                        if (chunk.isNotEmpty()) send(chunk)
+                    }
                 }
+                close()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is ProviderException) close(e)
+                else close(ProviderException("Connection failed. Check your internet and try again."))
             }
-            close()
-        } catch (e: Exception) {
-            if (e is ProviderException) close(e)
-            else close(ProviderException("Connection failed. Check your internet and try again."))
         }
-
-        awaitClose { call.cancel() }
+        awaitClose { call.cancel(); readerJob.cancel() }
     }.flowOn(Dispatchers.IO)
 
     private fun openAiStreamCall(

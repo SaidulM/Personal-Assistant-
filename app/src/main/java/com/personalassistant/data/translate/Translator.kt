@@ -41,6 +41,7 @@ class Translator {
                     if (!response.isSuccessful) return@withContext text
                     val body = response.body?.string() ?: return@withContext text
                     val obj = gson.fromJson(body, JsonObject::class.java)
+                    if (obj.get("responseStatus")?.asInt != 200) return@withContext text
                     val translated = obj.getAsJsonObject("responseData")
                         ?.get("translatedText")
                         ?.takeIf { !it.isJsonNull }
