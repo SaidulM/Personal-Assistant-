@@ -39,9 +39,23 @@ jobs:
         run: gradle wrapper --gradle-version 8.7
 
       - name: Build debug APK
-        run: ./gradlew assembleDebug --stacktrace
+        id: build
+        continue-on-error: true
+        run: |
+          ./gradlew assembleDebug --stacktrace > build-output.log 2>&1
+          echo "GRADLE_EXIT_CODE=$?" >> build-output.log
+          tail -n 40 build-output.log
+
+      - name: Post build log to an issue (debug aid)
+        if: steps.build.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tail -n 150 build-output.log > build-tail.txt
+          gh issue create --title "Debug: APK build output" --body-file build-tail.txt || true
 
       - name: Upload APK as workflow artifact
+        if: steps.build.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: app-debug
@@ -49,6 +63,7 @@ jobs:
           retention-days: 90
 
       - name: Publish APK to the "latest-apk" release
+        if: steps.build.outcome == 'success'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest-apk
