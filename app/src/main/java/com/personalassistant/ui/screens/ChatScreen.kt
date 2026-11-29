@@ -422,7 +422,7 @@ private fun WebSearchDialog(onDismiss: () -> Unit) {
     var query by remember { mutableStateOf("") }
     val openSearch: (String) -> Unit = { base ->
         val url = base + Uri.encode(query.trim())
-        try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) { }
+        try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { }
         onDismiss()
     }
     AlertDialog(
