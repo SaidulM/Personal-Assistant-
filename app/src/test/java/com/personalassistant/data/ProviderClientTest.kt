@@ -43,4 +43,16 @@ class ProviderClientTest {
             } catch (e: ProviderException) { assertEquals(429, e.statusCode) }
         } finally { server.shutdown() }
     }
+    @Test fun openRouterValidatesCredentialsUsingAuthenticatedEndpoint() = runTest {
+        val server = MockWebServer(); server.start()
+        try {
+            server.enqueue(MockResponse().setResponseCode(401).setBody("{}"))
+            val p = provider(server.url("/api/v1").toString()).copy(id = "openrouter")
+            assertFalse(ProviderClient().validateKey(p, "not-a-valid-key"))
+            val request = server.takeRequest()
+            assertEquals("/api/v1/auth/key", request.path)
+            assertEquals("Bearer not-a-valid-key", request.getHeader("Authorization"))
+        } finally { server.shutdown() }
+    }
+
 }
