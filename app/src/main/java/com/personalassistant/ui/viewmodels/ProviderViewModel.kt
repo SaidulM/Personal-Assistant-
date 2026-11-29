@@ -3,6 +3,7 @@ package com.personalassistant.ui.viewmodels
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.personalassistant.data.api.ModelInfo
 import com.personalassistant.data.api.Provider
 import com.personalassistant.data.api.ProviderCatalog
 import com.personalassistant.data.api.ProviderClient
@@ -21,8 +22,23 @@ data class ProviderUiState(
     val keyInput: String = "",
     val checkState: CheckState = CheckState.Idle,
     val selectedModelId: String = AppPreferences.AUTO,
-    val isActive: Boolean = false
-)
+    val isActive: Boolean = false,
+    /** Live models fetched from the provider (empty = not fetched yet). */
+    val liveModelIds: List<String> = emptyList(),
+    val isFetchingModels: Boolean = false
+) {
+    /**
+     * Models to display: catalog models (with FREE/PAID badges) first, then any
+     * live-only models the provider exposes that are not in the catalog.
+     */
+    fun displayModels(): List<ModelInfo> {
+        val catalog = provider.models
+        val extra = liveModelIds
+            .filter { id -> catalog.none { it.id == id } }
+            .map { ModelInfo(it, it, isFree = false) }
+        return catalog + extra
+    }
+}
 
 class ProviderViewModel(
     private val client: ProviderClient,
@@ -39,7 +55,7 @@ class ProviderViewModel(
 
     fun refresh() {
         viewModelScope.launch {
-            val activeId = prefs.activeProviderId.firstOrNull() ?: "groq"
+            val activeId = prefs.activeProviderId.first()
             _states.value = ProviderCatalog.providers.map { provider ->
                 val existing = _states.value.firstOrNull { it.provider.id == provider.id }
                 ProviderUiState(
@@ -48,7 +64,8 @@ class ProviderViewModel(
                     keyInput = existing?.keyInput ?: "",
                     checkState = existing?.checkState ?: CheckState.Idle,
                     selectedModelId = prefs.selectedModel(provider.id),
-                    isActive = provider.id == activeId
+                    isActive = provider.id == activeId,
+                    liveModelIds = existing?.liveModelIds ?: emptyList()
                 )
             }
         }
@@ -65,24 +82,50 @@ class ProviderViewModel(
         if (key.isEmpty()) return
         update(providerId) { it.copy(checkState = CheckState.Checking) }
         viewModelScope.launch {
-            val ok = if (current.provider.requiresKey) {
-                client.validateKey(current.provider, key)
-            } else {
-                client.validateKey(current.provider, "")
-            }
+            val ok = client.validateKey(current.provider, key)
             update(providerId) {
                 it.copy(checkState = if (ok) CheckState.Valid else CheckState.Invalid)
             }
         }
     }
 
-    /** Step 2: only enabled after a successful check. Saves the key securely. */
+    /**
+     * Step 2: only enabled after a successful check. Saves the key securely,
+     * fetches the live model list, and auto-selects the best free model when
+     * the user has not chosen one yet.
+     */
     fun saveKey(providerId: String) {
         val current = _states.value.firstOrNull { it.provider.id == providerId } ?: return
         if (current.checkState != CheckState.Valid) return
-        keyStore.addKey(providerId, current.keyInput.trim())
+        val key = current.keyInput.trim()
+        keyStore.addKey(providerId, key)
         update(providerId) { it.copy(keyInput = "", checkState = CheckState.Idle) }
         refresh()
+        fetchLiveModels(providerId, key)
+
+        // Auto-select the best free model if nothing is selected yet.
+        viewModelScope.launch {
+            val selected = prefs.selectedModel(providerId)
+            if (selected == AppPreferences.AUTO) {
+                val provider = current.provider
+                val bestFree = provider.bestFreeModel()
+                if (bestFree != null) {
+                    prefs.setSelectedModel(providerId, bestFree.id)
+                    update(providerId) { it.copy(selectedModelId = bestFree.id) }
+                }
+            }
+        }
+    }
+
+    /** Fetches the provider's live model list for the model picker. */
+    fun fetchLiveModels(providerId: String, apiKey: String? = null) {
+        val current = _states.value.firstOrNull { it.provider.id == providerId } ?: return
+        val key = apiKey ?: keyStore.getKeys(providerId).firstOrNull() ?: ""
+        update(providerId) { it.copy(isFetchingModels = true) }
+        viewModelScope.launch {
+            val ids = client.fetchModelIds(current.provider, key)
+            update(providerId) { it.copy(liveModelIds = ids, isFetchingModels = false) }
+        }
     }
 
     /** Local providers (Ollama) need no key — one tap enables them. */
@@ -94,6 +137,7 @@ class ProviderViewModel(
             if (ok) {
                 keyStore.addKey(providerId, "local")
                 refresh()
+                fetchLiveModels(providerId, "")
             } else {
                 update(providerId) { it.copy(checkState = CheckState.Invalid) }
             }
@@ -138,10 +182,3 @@ class ProviderViewModel(
         }
     }
 }
-
-private suspend fun kotlinx.coroutines.flow.Flow<String>.firstOrNull(): String? =
-    try {
-        first()
-    } catch (_: Exception) {
-        null
-    }

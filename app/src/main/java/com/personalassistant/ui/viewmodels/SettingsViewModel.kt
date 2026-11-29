@@ -16,8 +16,15 @@ data class SettingsUiState(
     val ttsEnabled: Boolean = false,
     val temperature: Float = 0.7f,
     val systemPrompt: String = AppPreferences.DEFAULT_SYSTEM_PROMPT,
+    val uiLanguage: String = "en",
+    val chatLanguage: String = "auto",
+    val sttLanguage: String = "bn-IN",
+    val translationEnabled: Boolean = true,
+    val autoUpdateEnabled: Boolean = true,
     val configuredKeyCount: Int = 0
 )
+
+private data class LanguageSettings(val ui: String, val chat: String, val stt: String, val translate: Boolean, val update: Boolean)
 
 class SettingsViewModel(
     private val prefs: AppPreferences,
@@ -30,21 +37,20 @@ class SettingsViewModel(
     init {
         viewModelScope.launch {
             combine(
-                prefs.agentName,
-                prefs.wakeWordEnabled,
-                prefs.ttsEnabled,
-                prefs.temperature,
-                prefs.systemPrompt
-            ) { agentName, wake, tts, temp, prompt ->
-                SettingsUiState(
-                    agentName = agentName,
-                    wakeWordEnabled = wake,
-                    ttsEnabled = tts,
-                    temperature = temp,
-                    systemPrompt = prompt,
-                    configuredKeyCount = keyStore.configuredProviderIds()
-                        .sumOf { keyStore.getKeys(it).size }
-                )
+                combine(prefs.agentName, prefs.wakeWordEnabled, prefs.ttsEnabled,
+                    prefs.temperature, prefs.systemPrompt) { name, wake, tts, temp, prompt ->
+                    SettingsUiState(agentName = name, wakeWordEnabled = wake, ttsEnabled = tts,
+                        temperature = temp, systemPrompt = prompt)
+                },
+                combine(prefs.uiLanguage, prefs.chatLanguage, prefs.sttLanguage,
+                    prefs.translationEnabled, prefs.autoUpdateEnabled) { ui, chat, stt, translate, update ->
+                    LanguageSettings(ui, chat, stt, translate, update)
+                }
+            ) { base, language ->
+                base.copy(uiLanguage = language.ui, chatLanguage = language.chat,
+                    sttLanguage = language.stt, translationEnabled = language.translate,
+                    autoUpdateEnabled = language.update,
+                    configuredKeyCount = keyStore.configuredProviderIds().sumOf { keyStore.getKeys(it).size })
             }.collect { _state.value = it }
         }
     }
@@ -67,6 +73,26 @@ class SettingsViewModel(
 
     fun setSystemPrompt(prompt: String) {
         viewModelScope.launch { prefs.setSystemPrompt(prompt) }
+    }
+
+    fun setUiLanguage(lang: String) {
+        viewModelScope.launch { prefs.setUiLanguage(lang) }
+    }
+
+    fun setChatLanguage(lang: String) {
+        viewModelScope.launch { prefs.setChatLanguage(lang) }
+    }
+
+    fun setSttLanguage(tag: String) {
+        viewModelScope.launch { prefs.setSttLanguage(tag) }
+    }
+
+    fun setTranslationEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefs.setTranslationEnabled(enabled) }
+    }
+
+    fun setAutoUpdateEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefs.setAutoUpdateEnabled(enabled) }
     }
 
     /** Removes every saved API key from encrypted storage. */

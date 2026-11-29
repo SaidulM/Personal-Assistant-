@@ -1,0 +1,187 @@
+package com.personalassistant.ui.viewmodels
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.personalassistant.data.api.ChatRepository
+import com.personalassistant.data.api.ProviderException
+import com.personalassistant.data.prefs.AppPreferences
+import com.personalassistant.ui.voice.Speaker
+import com.personalassistant.ui.voice.VoiceHelper
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+enum class LiveState { Idle, Listening, Thinking, Speaking }
+
+data class LiveVoiceUiState(
+    val liveState: LiveState = LiveState.Idle,
+    /** Live mic level 0..1 for the sound bars. */
+    val micLevel: Float = 0f,
+    /** Subtitle: what the user just said. */
+    val userSubtitle: String = "",
+    /** Subtitle: what the AI is saying. */
+    val aiSubtitle: String = "",
+    val error: String? = null,
+    val agentName: String = "Nova"
+)
+
+/**
+ * Voice-to-voice loop for the live mode:
+ *   listen (STT) -> send to AI (streaming) -> speak reply (TTS) -> listen again.
+ * The mic level drives the sound-bar animation; subtitles show both sides.
+ */
+class LiveVoiceViewModel(
+    private val repository: ChatRepository,
+    private val prefs: AppPreferences,
+    private val voice: VoiceHelper,
+    private val speaker: Speaker
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(LiveVoiceUiState())
+    val state: StateFlow<LiveVoiceUiState> = _state
+
+    private var loopJob: Job? = null
+    private var running = false
+
+    init {
+        viewModelScope.launch {
+            prefs.agentName.collect { name ->
+                _state.value = _state.value.copy(agentName = name)
+            }
+        }
+    }
+
+    fun start() {
+        if (running) return
+        running = true
+        loopJob = viewModelScope.launch { loop() }
+    }
+
+    fun stop() {
+        running = false
+        loopJob?.cancel()
+        loopJob = null
+        voice.stop()
+        speaker.stop()
+        _state.value = _state.value.copy(liveState = LiveState.Idle, micLevel = 0f)
+    }
+
+    private suspend fun loop() {
+        while (running) {
+            // 1) Listen.
+            _state.value = _state.value.copy(liveState = LiveState.Listening, micLevel = 0f)
+            val heard = listenOnce()
+            if (!running) break
+            if (heard.isNullOrBlank()) {
+                delay(300)
+                continue
+            }
+            _state.value = _state.value.copy(userSubtitle = heard)
+
+            // 2) Think (streaming AI reply).
+            _state.value = _state.value.copy(liveState = LiveState.Thinking, aiSubtitle = "")
+            val sessionId = prefs.activeSessionId.first()
+            if (sessionId == 0L) {
+                _state.value = _state.value.copy(
+                    liveState = LiveState.Idle,
+                    error = "No active chat. Open the chat first."
+                )
+                break
+            }
+            val reply = try {
+                repository.sendUserMessage(sessionId, heard) { chunk ->
+                    _state.value = _state.value.copy(
+                        aiSubtitle = _state.value.aiSubtitle + chunk
+                    )
+                }
+            } catch (e: ProviderException) {
+                _state.value = _state.value.copy(error = e.message)
+                delay(800)
+                continue
+            } catch (_: Exception) {
+                _state.value = _state.value.copy(error = "Something went wrong.")
+                delay(800)
+                continue
+            }
+
+            // 3) Speak.
+            _state.value = _state.value.copy(liveState = LiveState.Speaking)
+            speakAndWait(reply)
+            if (!running) break
+        }
+        _state.value = _state.value.copy(liveState = LiveState.Idle, micLevel = 0f)
+    }
+
+    private suspend fun listenOnce(): String? {
+        val lang = try {
+            prefs.sttLanguage.first()
+        } catch (_: Exception) {
+            "bn-IN"
+        }
+        return kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+            voice.startListening(
+                languageTag = lang,
+                onResult = { text -> if (!cont.isCompleted) cont.resume(text) {} },
+                onError = { if (!cont.isCompleted) cont.resume(null) {} },
+                onLevel = { level ->
+                    _state.value = _state.value.copy(micLevel = level)
+                }
+            )
+            cont.invokeOnCancellation { voice.stop() }
+        }
+    }
+
+    private suspend fun speakAndWait(text: String) {
+        kotlinx.coroutines.suspendCancellableCoroutine<Unit> { cont ->
+            // Set TTS language to match the chat language.
+            val chatLang = try {
+                prefs.chatLanguage.first()
+            } catch (_: Exception) {
+                "auto"
+            }
+            speaker.setLanguage(
+                if (chatLang == "bn") Locale("bn", "IN") else Locale.getDefault()
+            )
+            speaker.speak(
+                text,
+                onStart = {
+                    // Animate bars while speaking.
+                    _state.value = _state.value.copy(micLevel = 0.7f)
+                },
+                onDone = {
+                    _state.value = _state.value.copy(micLevel = 0f)
+                    if (!cont.isCompleted) cont.resume(Unit)
+                }
+            )
+            cont.invokeOnCancellation { speaker.stop() }
+        }
+    }
+
+    fun clearError() {
+        _state.value = _state.value.copy(error = null)
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        stop()
+    }
+
+    companion object {
+        fun factory(
+            repository: ChatRepository,
+            prefs: AppPreferences,
+            voice: VoiceHelper,
+            speaker: Speaker
+        ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                return LiveVoiceViewModel(repository, prefs, voice, speaker) as T
+            }
+        }
+    }
+}

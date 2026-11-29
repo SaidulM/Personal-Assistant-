@@ -255,17 +255,25 @@ private fun ProviderCard(
                     Spacer(Modifier.height(12.dp))
                     Text("Model", style = MaterialTheme.typography.titleSmall)
                     ModelRow(
-                        label = "Auto — best (${provider.bestModel().displayName})",
+                        label = "Auto — best free (${provider.defaultModel().displayName})",
                         selected = state.selectedModelId == AppPreferences.AUTO,
                         onClick = { onSelectModel(AppPreferences.AUTO) }
                     )
-                    provider.models.forEach { model ->
+                    state.displayModels().forEach { model ->
                         ModelRow(
                             label = model.displayName,
                             isFree = model.isFree,
                             contextWindow = model.contextWindow,
                             selected = state.selectedModelId == model.id,
                             onClick = { onSelectModel(model.id) }
+                        )
+                    }
+                    if (state.isFetchingModels) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Fetching live model list…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Spacer(Modifier.height(8.dp))

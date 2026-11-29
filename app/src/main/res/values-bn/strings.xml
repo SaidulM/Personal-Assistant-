@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ব্যক্তিগত সহকারী</string>
+    <string name="tab_chat">চ্যাট</string>
+    <string name="tab_history">ইতিহাস</string>
+    <string name="tab_live">লাইভ</string>
+    <string name="tab_providers">প্রোভাইডার</string>
+    <string name="tab_memory">মেমোরি</string>
+    <string name="tab_settings">সেটিংস</string>
+    <string name="title_providers">প্রোভাইডার ও API কী</string>
+    <string name="title_memory">মেমোরি</string>
+    <string name="title_settings">সেটিংস</string>
+    <string name="title_history">চ্যাট ইতিহাস</string>
+    <string name="title_live">লাইভ ভয়েস</string>
+</resources>

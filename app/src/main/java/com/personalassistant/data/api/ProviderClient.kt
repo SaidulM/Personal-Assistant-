@@ -1,19 +1,28 @@
 package com.personalassistant.data.api
 
 import com.google.gson.Gson
+import com.google.gson.JsonObject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.MediaType.Companion.toMediaType
+import java.io.BufferedReader
+import java.io.InputStreamReader
 import java.util.concurrent.TimeUnit
 
 /**
  * Talks to provider HTTP APIs. API keys are attached here at request time only —
  * they are never written to disk in plain text, never logged, and never baked
- * into the app. Logging interceptor is capped at BASIC (no headers/body) and
- * only in debug builds; release builds strip all Log calls via ProGuard.
+ * into the app. Release builds strip all Log calls via ProGuard.
+ *
+ * Supports both plain and **streaming** (SSE) chat completions so replies
+ * appear token-by-token, and a lenient key check that falls back to a tiny
+ * chat request when a provider has no /models endpoint.
  */
 class ProviderClient {
 
@@ -22,7 +31,7 @@ class ProviderClient {
 
     private val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(120, TimeUnit.SECONDS)
+        .readTimeout(180, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .addInterceptor { chain ->
             chain.proceed(
@@ -33,21 +42,71 @@ class ProviderClient {
         }
         .build()
 
+    // -----------------------------------------------------------------------
+    // Key validation
+    // -----------------------------------------------------------------------
+
     /**
-     * Validates an API key with a cheap GET /models call.
-     * Returns true only when the provider accepts the key.
+     * Validates an API key. First tries GET /models; if the provider does not
+     * expose it (404/405), falls back to a minimal chat completion so valid
+     * keys are not rejected just because /models is missing.
      */
     suspend fun validateKey(provider: Provider, apiKey: String): Boolean =
         withContext(Dispatchers.IO) {
-            try {
+            val modelsOk = try {
                 val url = provider.baseUrl.trimEnd('/') + "/models"
                 val builder = Request.Builder().url(url).get()
                 applyAuth(builder, provider, apiKey)
-                http.newCall(builder.build()).execute().use { it.isSuccessful }
+                http.newCall(builder.build()).execute().use { response ->
+                    when {
+                        response.isSuccessful -> true
+                        response.code == 401 || response.code == 403 -> false
+                        // No /models endpoint — fall through to chat test.
+                        response.code == 404 || response.code == 405 -> null
+                        else -> null
+                    }
+                }
             } catch (_: Exception) {
-                false
+                null
+            }
+            when (modelsOk) {
+                true -> true
+                false -> false
+                null -> chatTest(provider, apiKey)
             }
         }
+
+    /** Tiny chat request used only to prove a key works. */
+    private fun chatTest(provider: Provider, apiKey: String): Boolean {
+        return try {
+            val model = provider.defaultModel().id
+            if (provider.authStyle == AuthStyle.ANTHROPIC) {
+                val url = provider.baseUrl.trimEnd('/') + "/messages"
+                val body = gson.toJson(
+                    AnthropicRequest(
+                        model = model, max_tokens = 1,
+                        messages = listOf(ChatMessageDto("user", "hi"))
+                    )
+                ).toRequestBody(jsonMedia)
+                val builder = Request.Builder().url(url).post(body)
+                applyAuth(builder, provider, apiKey)
+                http.newCall(builder.build()).execute().use { it.isSuccessful || it.code == 400 }
+            } else {
+                val url = provider.baseUrl.trimEnd('/') + "/chat/completions"
+                val body = gson.toJson(
+                    ChatCompletionRequest(
+                        model = model, max_tokens = 1,
+                        messages = listOf(ChatMessageDto("user", "hi"))
+                    )
+                ).toRequestBody(jsonMedia)
+                val builder = Request.Builder().url(url).post(body)
+                applyAuth(builder, provider, apiKey)
+                http.newCall(builder.build()).execute().use { it.isSuccessful || it.code == 400 }
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     /** Fetches the live model ids the key can access (for discovery). */
     suspend fun fetchModelIds(provider: Provider, apiKey: String): List<String> =
@@ -67,10 +126,10 @@ class ProviderClient {
             }
         }
 
-    /**
-     * Sends the conversation to the provider and returns the assistant reply text.
-     * Throws [ProviderException] with a user-friendly message on failure.
-     */
+    // -----------------------------------------------------------------------
+    // Plain (non-streaming) chat
+    // -----------------------------------------------------------------------
+
     suspend fun chat(
         provider: Provider,
         model: String,
@@ -140,6 +199,127 @@ class ProviderClient {
                 ?: throw ProviderException("The model returned an empty reply. Try another model.")
         }
     }
+
+    // -----------------------------------------------------------------------
+    // Streaming chat (SSE) — tokens are emitted as they arrive.
+    // -----------------------------------------------------------------------
+
+    /**
+     * Streams the assistant reply token-by-token. The flow emits text chunks;
+     * on completion it closes. Throws [ProviderException] on HTTP errors.
+     */
+    fun streamChat(
+        provider: Provider,
+        model: String,
+        apiKey: String,
+        messages: List<ChatMessageDto>,
+        temperature: Double
+    ): Flow<String> = callbackFlow {
+        val call = if (provider.authStyle == AuthStyle.ANTHROPIC) {
+            anthropicStreamCall(provider, model, apiKey, messages, temperature)
+        } else {
+            openAiStreamCall(provider, model, apiKey, messages, temperature)
+        }
+
+        try {
+            call.execute().use { response ->
+                val body = response.body
+                if (!response.isSuccessful || body == null) {
+                    val errBody = body?.string().orEmpty()
+                    close(parseError(response.code, errBody))
+                    return@use
+                }
+                val reader = BufferedReader(InputStreamReader(body.byteStream(), Charsets.UTF_8))
+                var line: String?
+                while (reader.readLine().also { line = it } != null) {
+                    val l = line!!.trim()
+                    if (!l.startsWith("data:")) continue
+                    val data = l.removePrefix("data:").trim()
+                    if (data == "[DONE]") break
+                    val chunk = if (provider.authStyle == AuthStyle.ANTHROPIC) {
+                        parseAnthropicChunk(data)
+                    } else {
+                        parseOpenAiChunk(data)
+                    }
+                    if (chunk.isNotEmpty()) trySend(chunk)
+                }
+            }
+            close()
+        } catch (e: Exception) {
+            if (e is ProviderException) close(e)
+            else close(ProviderException("Connection failed. Check your internet and try again."))
+        }
+
+        awaitClose { call.cancel() }
+    }.flowOn(Dispatchers.IO)
+
+    private fun openAiStreamCall(
+        provider: Provider,
+        model: String,
+        apiKey: String,
+        messages: List<ChatMessageDto>,
+        temperature: Double
+    ): okhttp3.Call {
+        val url = provider.baseUrl.trimEnd('/') + "/chat/completions"
+        val requestBody = gson.toJson(
+            StreamChatCompletionRequest(
+                model = model, messages = messages,
+                temperature = temperature, stream = true
+            )
+        ).toRequestBody(jsonMedia)
+        val builder = Request.Builder().url(url).post(requestBody)
+        applyAuth(builder, provider, apiKey)
+        return http.newCall(builder.build())
+    }
+
+    private fun anthropicStreamCall(
+        provider: Provider,
+        model: String,
+        apiKey: String,
+        messages: List<ChatMessageDto>,
+        temperature: Double
+    ): okhttp3.Call {
+        val system = messages.firstOrNull { it.role == "system" }?.content
+        val convo = messages.filter { it.role != "system" }
+        val url = provider.baseUrl.trimEnd('/') + "/messages"
+        val requestBody = gson.toJson(
+            AnthropicStreamRequest(
+                model = model, max_tokens = 2048,
+                messages = convo, system = system,
+                temperature = temperature, stream = true
+            )
+        ).toRequestBody(jsonMedia)
+        val builder = Request.Builder().url(url).post(requestBody)
+        applyAuth(builder, provider, apiKey)
+        return http.newCall(builder.build())
+    }
+
+    private fun parseOpenAiChunk(data: String): String {
+        return try {
+            val obj = gson.fromJson(data, JsonObject::class.java)
+            obj.getAsJsonArray("choices")
+                ?.firstOrNull()
+                ?.asJsonObject
+                ?.getAsJsonObject("delta")
+                ?.get("content")
+                ?.takeIf { !it.isJsonNull }
+                ?.asString ?: ""
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    private fun parseAnthropicChunk(data: String): String {
+        return try {
+            val obj = gson.fromJson(data, JsonObject::class.java)
+            if (obj.get("type")?.asString != "content_block_delta") return ""
+            obj.getAsJsonObject("delta")?.get("text")?.asString ?: ""
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    // -----------------------------------------------------------------------
 
     private fun applyAuth(builder: Request.Builder, provider: Provider, apiKey: String) {
         when (provider.authStyle) {

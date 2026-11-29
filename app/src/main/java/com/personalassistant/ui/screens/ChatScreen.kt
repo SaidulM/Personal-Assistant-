@@ -1,6 +1,7 @@
 package com.personalassistant.ui.screens
 
 import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -23,9 +24,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
@@ -61,7 +64,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personalassistant.PersonalAssistantApp
-import com.personalassistant.data.api.ProviderCatalog
 import com.personalassistant.data.db.MessageEntity
 import com.personalassistant.data.prefs.AppPreferences
 import com.personalassistant.ui.theme.AmberPaid
@@ -71,7 +73,11 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChatScreen(onGoToProviders: () -> Unit) {
+fun ChatScreen(
+    onGoToProviders: () -> Unit,
+    onGoToHistory: () -> Unit,
+    onGoToLive: () -> Unit
+) {
     val app = remember { PersonalAssistantApp.instance() }
     val viewModel: ChatViewModel = viewModel(
         factory = ChatViewModel.factory(
@@ -86,7 +92,6 @@ fun ChatScreen(onGoToProviders: () -> Unit) {
     val scope = rememberCoroutineScope()
     var input by remember { mutableStateOf("") }
     var showModelMenu by remember { mutableStateOf(false) }
-
     val context = LocalContext.current
 
     fun startTranscription() {
@@ -129,6 +134,12 @@ fun ChatScreen(onGoToProviders: () -> Unit) {
                     }
                 },
                 actions = {
+                    IconButton(onClick = onGoToLive) {
+                        Icon(Icons.Default.GraphicEq, contentDescription = "Live voice")
+                    }
+                    IconButton(onClick = onGoToHistory) {
+                        Icon(Icons.Default.History, contentDescription = "Chat history")
+                    }
                     if (state.hasProvider) {
                         IconButton(onClick = { showModelMenu = true }) {
                             Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Change model")
@@ -155,16 +166,16 @@ fun ChatScreen(onGoToProviders: () -> Unit) {
                 value = input,
                 onValueChange = { input = it },
                 isListening = state.isListening,
+                partialTranscript = state.partialTranscript,
                 isLoading = state.isLoading,
                 isWakeListening = state.isWakeListening,
                 wakeWordActive = state.wakeWordActive,
                 agentName = state.agentName,
                 onMicClick = {
-                    micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                    viewModel.transcribe(
-                        onText = { text -> input = text },
-                        onError = { msg -> scope.launch { snackbar.showSnackbar(msg) } }
-                    )
+                    val granted = ContextCompat.checkSelfPermission(
+                        context, Manifest.permission.RECORD_AUDIO
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (granted) startTranscription() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
                 },
                 onSend = {
                     viewModel.send(input)
@@ -180,10 +191,14 @@ fun ChatScreen(onGoToProviders: () -> Unit) {
         ) {
             if (!state.hasProvider) {
                 SetupPrompt(onGoToProviders = onGoToProviders)
-            } else if (state.messages.isEmpty()) {
+            } else if (state.messages.isEmpty() && state.streamingText.isEmpty()) {
                 EmptyChat(agentName = state.agentName)
             } else {
-                MessageList(messages = state.messages, isLoading = state.isLoading)
+                MessageList(
+                    messages = state.messages,
+                    isLoading = state.isLoading,
+                    streamingText = state.streamingText
+                )
             }
         }
     }
@@ -228,7 +243,8 @@ private fun EmptyChat(agentName: String) {
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            "Type a message or tap the mic and speak — I'll transcribe it for you.",
+            "Type a message or tap the mic and speak — I'll transcribe it for you. " +
+                "Tap the wave icon for live voice mode.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -236,12 +252,15 @@ private fun EmptyChat(agentName: String) {
 }
 
 @Composable
-private fun MessageList(messages: List<MessageEntity>, isLoading: Boolean) {
+private fun MessageList(
+    messages: List<MessageEntity>,
+    isLoading: Boolean,
+    streamingText: String
+) {
     val listState = rememberLazyListState()
-    LaunchedEffect(messages.size, isLoading) {
-        if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.size - 1)
-        }
+    LaunchedEffect(messages.size, streamingText.length) {
+        val target = messages.size + if (streamingText.isNotEmpty()) 1 else 0
+        if (target > 0) listState.animateScrollToItem(target - 1)
     }
     LazyColumn(
         state = listState,
@@ -251,10 +270,15 @@ private fun MessageList(messages: List<MessageEntity>, isLoading: Boolean) {
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(messages, key = { it.id }) { message ->
-            MessageBubble(message)
+            MessageBubble(message.content, message.role == "user")
         }
-        if (isLoading) {
-            item {
+        if (streamingText.isNotEmpty()) {
+            item(key = "streaming") {
+                MessageBubble(streamingText, isUser = false)
+            }
+        }
+        if (isLoading && streamingText.isEmpty()) {
+            item(key = "loading") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -266,8 +290,7 @@ private fun MessageList(messages: List<MessageEntity>, isLoading: Boolean) {
 }
 
 @Composable
-private fun MessageBubble(message: MessageEntity) {
-    val isUser = message.role == "user"
+private fun MessageBubble(content: String, isUser: Boolean) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
@@ -285,7 +308,7 @@ private fun MessageBubble(message: MessageEntity) {
             )
         ) {
             Text(
-                text = message.content,
+                text = content,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                 style = MaterialTheme.typography.bodyMedium
             )
@@ -298,6 +321,7 @@ private fun InputBar(
     value: String,
     onValueChange: (String) -> Unit,
     isListening: Boolean,
+    partialTranscript: String,
     isLoading: Boolean,
     isWakeListening: Boolean,
     wakeWordActive: Boolean,
@@ -324,6 +348,14 @@ private fun InputBar(
                 )
             }
             Spacer(Modifier.height(4.dp))
+        }
+        if (isListening && partialTranscript.isNotBlank()) {
+            Text(
+                partialTranscript,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 12.dp, bottom = 4.dp)
+            )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onMicClick) {
@@ -364,9 +396,7 @@ private fun ModelPickerMenu(onDismiss: () -> Unit, onPick: (String, String) -> U
             )
             DropdownMenuItem(
                 text = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Auto — best (${provider.bestModel().displayName})")
-                    }
+                    Text("Auto — best free (${provider.defaultModel().displayName})")
                 },
                 trailingIcon = { Icon(Icons.Default.Check, contentDescription = null) },
                 onClick = { onPick(provider.id, AppPreferences.AUTO) }

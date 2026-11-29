@@ -1,27 +1,68 @@
 package com.personalassistant.data.api
 
 import com.personalassistant.data.db.AppDatabase
+import com.personalassistant.data.db.ChatSessionEntity
 import com.personalassistant.data.db.MessageEntity
 import com.personalassistant.data.memory.MemoryManager
 import com.personalassistant.data.prefs.AppPreferences
 import com.personalassistant.data.prefs.SecureKeyStore
+import com.personalassistant.data.translate.Translator
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 
 /**
- * Coordinates providers, secure key storage, chat history and memory.
- * Key rotation: if one key is rejected (401/403) the next saved key for the
- * same provider is tried automatically.
+ * Coordinates providers, secure key storage, chat sessions, memory and the
+ * Bengali <-> English translation pipeline.
+ *
+ * Translation pipeline (when enabled and the chat language is Bengali):
+ *   user (bn) -> translate to English -> AI reasons/replies in English ->
+ *   translate reply back to Bengali for display.
+ * This is faster and more reliable because most models reason best in English.
+ * If translation is unavailable, the original text is used.
  */
 class ChatRepository(
     private val client: ProviderClient,
     private val keyStore: SecureKeyStore,
     private val prefs: AppPreferences,
     private val db: AppDatabase,
-    private val memory: MemoryManager
+    private val memory: MemoryManager,
+    private val translator: Translator
 ) {
 
-    val messages: Flow<List<MessageEntity>> = db.messageDao().all()
+    // -----------------------------------------------------------------------
+    // Sessions / history
+    // -----------------------------------------------------------------------
+
+    val sessions: Flow<List<ChatSessionEntity>> = db.chatSessionDao().all()
+
+    fun messagesFor(sessionId: Long): Flow<List<MessageEntity>> =
+        db.messageDao().forSession(sessionId)
+
+    suspend fun createSession(): Long {
+        val provider = activeProvider()
+        val model = activeModel(provider)
+        return db.chatSessionDao().insert(
+            ChatSessionEntity(
+                providerId = provider.id,
+                modelId = model.id
+            )
+        )
+    }
+
+    suspend fun deleteSession(sessionId: Long) {
+        db.messageDao().clearSession(sessionId)
+        db.memoryFactDao().clearSession(sessionId)
+        db.memoryStateDao().clear(sessionId)
+        db.chatSessionDao().delete(sessionId)
+    }
+
+    suspend fun renameSession(sessionId: Long, title: String) {
+        db.chatSessionDao().setTitle(sessionId, title.trim().take(60))
+    }
+
+    // -----------------------------------------------------------------------
+    // Providers / models
+    // -----------------------------------------------------------------------
 
     fun configuredProviders(): List<Provider> =
         keyStore.configuredProviderIds()
@@ -45,17 +86,26 @@ class ChatRepository(
     suspend fun activeModel(provider: Provider): ModelInfo {
         val selected = prefs.selectedModel(provider.id)
         return if (selected == AppPreferences.AUTO) {
-            provider.bestModel()
+            // No explicit choice -> best FREE model (falls back to best overall).
+            provider.defaultModel()
         } else {
-            provider.modelById(selected) ?: provider.bestModel()
+            provider.modelById(selected) ?: provider.defaultModel()
         }
     }
 
+    // -----------------------------------------------------------------------
+    // Sending messages (streaming)
+    // -----------------------------------------------------------------------
+
     /**
-     * Sends a user message and returns the assistant's reply.
-     * Persists both messages and updates the rolling memory summary.
+     * Sends a user message and streams the reply token-by-token via [onToken].
+     * Returns the full reply text. Persists both messages and updates memory.
      */
-    suspend fun sendUserMessage(text: String): String {
+    suspend fun sendUserMessage(
+        sessionId: Long,
+        text: String,
+        onToken: (String) -> Unit
+    ): String {
         val provider = activeProvider()
         val model = activeModel(provider)
         val keys = keyStore.getKeys(provider.id)
@@ -63,59 +113,130 @@ class ChatRepository(
             throw ProviderException("No API key saved for ${provider.name}. Add one in the Providers tab.")
         }
 
-        db.messageDao().insert(MessageEntity(role = "user", content = text))
+        // 1) Persist the user's message (original language).
+        db.messageDao().insert(
+            MessageEntity(sessionId = sessionId, role = "user", content = text)
+        )
+        db.chatSessionDao().touch(sessionId)
 
-        val messages = memory.buildMessages()
-        val temperature = prefs.temperature.first().toDouble()
-
-        val reply = callWithKeyRotation(provider, model.id, keys, messages, temperature)
-
-        db.messageDao().insert(MessageEntity(role = "assistant", content = reply))
-
-        // Keep long-term memory fresh (best-effort; never blocks the reply).
-        try {
-            memory.maybeSummarize { prompt ->
-                callWithKeyRotation(
-                    provider, model.id, keys,
-                    listOf(
-                        com.personalassistant.data.api.ChatMessageDto("system", "You are a summarizer."),
-                        com.personalassistant.data.api.ChatMessageDto("user", prompt)
-                    ),
-                    0.3
-                )
-            }
-        } catch (_: Exception) {
-            // Summarization is optional — ignore failures silently.
+        // Auto-title the session from the first message.
+        val session = db.chatSessionDao().get(sessionId)
+        if (session != null && session.title == "New chat") {
+            db.chatSessionDao().setTitle(sessionId, text.take(40))
         }
 
-        return reply
+        // 2) Build the context (memory + recent chunks).
+        val messages = memory.buildMessages(sessionId)
+        val temperature = prefs.temperature.first().toDouble()
+
+        // 3) Translation pipeline: bn -> en for the AI.
+        val chatLang = prefs.chatLanguage.first()
+        val translationOn = prefs.translationEnabled.first()
+        val userIsBengali = chatLang == "bn" ||
+            (chatLang == "auto" && translator.containsBengali(text))
+        val sendInEnglish = translationOn && userIsBengali
+
+        val aiMessages = if (sendInEnglish) {
+            val translated = translator.translate(text, "bn", "en")
+            // Replace the last user message with the English version.
+            messages.dropLast(1) + ChatMessageDto("user", translated)
+        } else {
+            messages
+        }
+
+        // 4) Stream the reply (with key rotation on auth failures).
+        val englishReply = streamWithKeyRotation(
+            provider, model.id, keys, aiMessages, temperature, onToken
+        )
+
+        // 5) Translate the reply back for display (bn).
+        val displayReply = if (sendInEnglish) {
+            translator.translate(englishReply, "en", "bn")
+        } else {
+            englishReply
+        }
+
+        // 6) Persist the assistant reply (display language).
+        db.messageDao().insert(
+            MessageEntity(sessionId = sessionId, role = "assistant", content = displayReply)
+        )
+        db.chatSessionDao().touch(sessionId)
+
+        // 7) Update memory (best-effort, never blocks the reply).
+        try {
+            memory.maybeSummarizeSession(sessionId) { prompt ->
+                summarizeCall(provider, model.id, keys, prompt)
+            }
+            memory.refreshGlobalSummary { prompt ->
+                summarizeCall(provider, model.id, keys, prompt)
+            }
+        } catch (_: Exception) {
+            // Memory refresh is optional — ignore failures silently.
+        }
+
+        return displayReply
     }
 
-    private suspend fun callWithKeyRotation(
+    private suspend fun streamWithKeyRotation(
         provider: Provider,
         modelId: String,
         keys: List<String>,
-        messages: List<com.personalassistant.data.api.ChatMessageDto>,
-        temperature: Double
+        messages: List<ChatMessageDto>,
+        temperature: Double,
+        onToken: (String) -> Unit
     ): String {
-        // Local providers (Ollama) need no key at all.
         val attempts: List<String> = if (keys.isEmpty()) listOf("") else keys
         var lastError: ProviderException? = null
 
         for (key in attempts) {
+            val received = StringBuilder()
             try {
-                return client.chat(provider, modelId, key, messages, temperature)
+                client.streamChat(provider, modelId, key, messages, temperature)
+                    .collect { chunk ->
+                        received.append(chunk)
+                        onToken(chunk)
+                    }
+                return received.toString()
             } catch (e: ProviderException) {
                 lastError = e
-                // Only rotate keys on auth failures; other errors are final.
-                if (e.statusCode != 401 && e.statusCode != 403) throw e
+                // Only rotate keys on auth failures before any token arrived.
+                if ((e.statusCode == 401 || e.statusCode == 403) && received.isEmpty()) {
+                    continue
+                }
+                throw e
             }
         }
         throw lastError ?: ProviderException("All API keys were rejected for ${provider.name}.")
     }
 
-    suspend fun clearChat() {
-        db.messageDao().clear()
-        db.memoryStateDao().save(com.personalassistant.data.db.MemoryStateEntity())
+    private suspend fun summarizeCall(
+        provider: Provider,
+        modelId: String,
+        keys: List<String>,
+        prompt: String
+    ): String {
+        val attempts: List<String> = if (keys.isEmpty()) listOf("") else keys
+        var lastError: ProviderException? = null
+        for (key in attempts) {
+            try {
+                return client.chat(
+                    provider, modelId, key,
+                    listOf(
+                        ChatMessageDto("system", "You are a summarizer."),
+                        ChatMessageDto("user", prompt)
+                    ),
+                    0.3
+                )
+            } catch (e: ProviderException) {
+                lastError = e
+                if (e.statusCode != 401 && e.statusCode != 403) throw e
+            }
+        }
+        throw lastError ?: ProviderException("Summarization failed.")
+    }
+
+    suspend fun clearChat(sessionId: Long) {
+        db.messageDao().clearSession(sessionId)
+        db.memoryStateDao().clear(sessionId)
     }
 }

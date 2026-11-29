@@ -22,6 +22,8 @@ data class Provider(
     val models: List<ModelInfo>,
     /** Model used when the user picks "Auto (best model)". */
     val bestModelId: String,
+    /** Best FREE model — auto-selected when the user has not picked a model. */
+    val bestFreeModelId: String? = null,
     val keyHint: String,
     val keyHelpUrl: String,
     val requiresKey: Boolean = true,
@@ -29,6 +31,11 @@ data class Provider(
 ) {
     fun modelById(id: String): ModelInfo? = models.firstOrNull { it.id == id }
     fun bestModel(): ModelInfo = modelById(bestModelId) ?: models.first()
+    fun bestFreeModel(): ModelInfo? = bestFreeModelId?.let { modelById(it) }
+        ?: models.firstOrNull { it.isFree }
+
+    /** Default when nothing is selected: best free model, else the best model. */
+    fun defaultModel(): ModelInfo = bestFreeModel() ?: bestModel()
 }
 
 object ProviderCatalog {
@@ -75,6 +82,7 @@ object ProviderCatalog {
             baseUrl = "https://generativelanguage.googleapis.com/v1beta/openai",
             authStyle = AuthStyle.BEARER,
             bestModelId = "gemini-2.5-pro",
+            bestFreeModelId = "gemini-2.5-flash",
             keyHint = "AIza...",
             keyHelpUrl = "https://aistudio.google.com/app/apikey",
             models = listOf(
@@ -91,6 +99,7 @@ object ProviderCatalog {
             baseUrl = "https://api.groq.com/openai/v1",
             authStyle = AuthStyle.BEARER,
             bestModelId = "llama-3.3-70b-versatile",
+            bestFreeModelId = "llama-3.3-70b-versatile",
             keyHint = "gsk_...",
             keyHelpUrl = "https://console.groq.com/keys",
             models = listOf(
@@ -109,6 +118,7 @@ object ProviderCatalog {
             baseUrl = "https://openrouter.ai/api/v1",
             authStyle = AuthStyle.BEARER,
             bestModelId = "anthropic/claude-sonnet-4",
+            bestFreeModelId = "deepseek/deepseek-chat-v3-0324:free",
             keyHint = "sk-or-v1-...",
             keyHelpUrl = "https://openrouter.ai/keys",
             models = listOf(
@@ -144,6 +154,7 @@ object ProviderCatalog {
             baseUrl = "https://api.mistral.ai/v1",
             authStyle = AuthStyle.BEARER,
             bestModelId = "mistral-large-latest",
+            bestFreeModelId = "mistral-small-latest",
             keyHint = "...",
             keyHelpUrl = "https://console.mistral.ai/api-keys",
             models = listOf(
@@ -189,6 +200,7 @@ object ProviderCatalog {
             baseUrl = "https://api.cohere.ai/compatibility/v1",
             authStyle = AuthStyle.BEARER,
             bestModelId = "command-r-plus",
+            bestFreeModelId = "command-r7b-12b",
             keyHint = "...",
             keyHelpUrl = "https://dashboard.cohere.com/api-keys",
             models = listOf(
@@ -204,6 +216,7 @@ object ProviderCatalog {
             baseUrl = "https://router.huggingface.co/v1",
             authStyle = AuthStyle.BEARER,
             bestModelId = "deepseek-ai/DeepSeek-R1",
+            bestFreeModelId = "deepseek-ai/DeepSeek-R1",
             keyHint = "hf_...",
             keyHelpUrl = "https://huggingface.co/settings/tokens",
             models = listOf(
@@ -220,6 +233,7 @@ object ProviderCatalog {
             baseUrl = "http://localhost:11434/v1",
             authStyle = AuthStyle.NONE,
             bestModelId = "llama3.1",
+            bestFreeModelId = "llama3.1",
             keyHint = "",
             keyHelpUrl = "",
             requiresKey = false,

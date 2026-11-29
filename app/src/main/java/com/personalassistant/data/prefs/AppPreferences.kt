@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -16,13 +17,17 @@ import kotlinx.coroutines.flow.map
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
 /**
- * Non-sensitive settings only (model choice, agent name, toggles).
+ * Non-sensitive settings only (model choice, agent name, toggles, languages).
  * API keys NEVER go here — see [SecureKeyStore].
  */
 class AppPreferences(private val context: Context) {
 
     val activeProviderId: Flow<String> = context.dataStore.data.map {
         it[ACTIVE_PROVIDER] ?: "groq"
+    }
+
+    val activeSessionId: Flow<Long> = context.dataStore.data.map {
+        it[ACTIVE_SESSION] ?: 0L
     }
 
     val agentName: Flow<String> = context.dataStore.data.map {
@@ -46,15 +51,47 @@ class AppPreferences(private val context: Context) {
     }
 
     val bufferSize: Flow<Int> = context.dataStore.data.map {
-        it[BUFFER_SIZE] ?: 10
+        it[BUFFER_SIZE] ?: 12
     }
 
-    /** Selected model per provider; "AUTO" means the provider's best model. */
+    /** "en" or "bn" — language of the app UI. */
+    val uiLanguage: Flow<String> = context.dataStore.data.map {
+        it[UI_LANGUAGE] ?: "en"
+    }
+
+    /** "en", "bn" or "auto" — language the user chats in. */
+    val chatLanguage: Flow<String> = context.dataStore.data.map {
+        it[CHAT_LANGUAGE] ?: "auto"
+    }
+
+    /** BCP-47 tag for speech recognition, e.g. "bn-IN", "en-IN", "en-US". */
+    val sttLanguage: Flow<String> = context.dataStore.data.map {
+        it[STT_LANGUAGE] ?: "bn-IN"
+    }
+
+    /** Translate Bengali <-> English around the AI call for better reasoning. */
+    val translationEnabled: Flow<Boolean> = context.dataStore.data.map {
+        it[TRANSLATION] ?: true
+    }
+
+    val autoUpdateEnabled: Flow<Boolean> = context.dataStore.data.map {
+        it[AUTO_UPDATE] ?: true
+    }
+
+    val lastUpdateCheck: Flow<Long> = context.dataStore.data.map {
+        it[LAST_UPDATE_CHECK] ?: 0L
+    }
+
+    /** Selected model per provider; "AUTO" means the provider's best free model. */
     suspend fun selectedModel(providerId: String): String =
         context.dataStore.data.first()[modelKey(providerId)] ?: AUTO
 
     suspend fun setActiveProvider(id: String) {
         context.dataStore.edit { it[ACTIVE_PROVIDER] = id }
+    }
+
+    suspend fun setActiveSession(id: Long) {
+        context.dataStore.edit { it[ACTIVE_SESSION] = id }
     }
 
     suspend fun setSelectedModel(providerId: String, modelId: String) {
@@ -85,6 +122,30 @@ class AppPreferences(private val context: Context) {
         context.dataStore.edit { it[BUFFER_SIZE] = size.coerceIn(2, 50) }
     }
 
+    suspend fun setUiLanguage(lang: String) {
+        context.dataStore.edit { it[UI_LANGUAGE] = lang }
+    }
+
+    suspend fun setChatLanguage(lang: String) {
+        context.dataStore.edit { it[CHAT_LANGUAGE] = lang }
+    }
+
+    suspend fun setSttLanguage(tag: String) {
+        context.dataStore.edit { it[STT_LANGUAGE] = tag }
+    }
+
+    suspend fun setTranslationEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[TRANSLATION] = enabled }
+    }
+
+    suspend fun setAutoUpdateEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[AUTO_UPDATE] = enabled }
+    }
+
+    suspend fun setLastUpdateCheck(time: Long) {
+        context.dataStore.edit { it[LAST_UPDATE_CHECK] = time }
+    }
+
     private fun modelKey(providerId: String) = stringPreferencesKey("model_$providerId")
 
     companion object {
@@ -94,11 +155,18 @@ class AppPreferences(private val context: Context) {
                 "Remember what the user tells you and use it in future replies."
 
         private val ACTIVE_PROVIDER = stringPreferencesKey("active_provider")
+        private val ACTIVE_SESSION = longPreferencesKey("active_session")
         private val AGENT_NAME = stringPreferencesKey("agent_name")
         private val WAKE_WORD = booleanPreferencesKey("wake_word")
         private val TTS = booleanPreferencesKey("tts")
         private val TEMPERATURE = floatPreferencesKey("temperature")
         private val SYSTEM_PROMPT = stringPreferencesKey("system_prompt")
         private val BUFFER_SIZE = intPreferencesKey("buffer_size")
+        private val UI_LANGUAGE = stringPreferencesKey("ui_language")
+        private val CHAT_LANGUAGE = stringPreferencesKey("chat_language")
+        private val STT_LANGUAGE = stringPreferencesKey("stt_language")
+        private val TRANSLATION = booleanPreferencesKey("translation")
+        private val AUTO_UPDATE = booleanPreferencesKey("auto_update")
+        private val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
     }
 }

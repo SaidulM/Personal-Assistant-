@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Settings
@@ -19,18 +21,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import com.personalassistant.R
 import com.personalassistant.ui.screens.ChatScreen
+import com.personalassistant.ui.screens.HistoryScreen
+import com.personalassistant.ui.screens.LiveVoiceScreen
 import com.personalassistant.ui.screens.MemoryScreen
 import com.personalassistant.ui.screens.ProviderSetupScreen
 import com.personalassistant.ui.screens.SettingsScreen
 
-private data class Tab(val route: String, val label: String, val icon: ImageVector)
+private data class Tab(val route: String, val labelRes: Int, val icon: ImageVector)
 
 private val tabs = listOf(
-    Tab("chat", "Chat", Icons.Default.Chat),
-    Tab("providers", "Providers", Icons.Default.Key),
-    Tab("memory", "Memory", Icons.Default.Memory),
-    Tab("settings", "Settings", Icons.Default.Settings)
+    Tab("chat", R.string.tab_chat, Icons.Default.Chat),
+    Tab("history", R.string.tab_history, Icons.Default.History),
+    Tab("live", R.string.tab_live, Icons.Default.GraphicEq),
+    Tab("providers", R.string.tab_providers, Icons.Default.Key),
+    Tab("memory", R.string.tab_memory, Icons.Default.Memory),
+    Tab("settings", R.string.tab_settings, Icons.Default.Settings)
 )
 
 @Composable
@@ -44,8 +52,8 @@ fun AppNav() {
                     NavigationBarItem(
                         selected = currentRoute == tab.route,
                         onClick = { currentRoute = tab.route },
-                        icon = { Icon(tab.icon, contentDescription = tab.label) },
-                        label = { Text(tab.label) }
+                        icon = { Icon(tab.icon, contentDescription = stringResource(tab.labelRes)) },
+                        label = { Text(stringResource(tab.labelRes)) }
                     )
                 }
             }
@@ -53,7 +61,13 @@ fun AppNav() {
     ) { padding ->
         Box(modifier = Modifier.padding(padding)) {
             when (currentRoute) {
-                "chat" -> ChatScreen(onGoToProviders = { currentRoute = "providers" })
+                "chat" -> ChatScreen(
+                    onGoToProviders = { currentRoute = "providers" },
+                    onGoToHistory = { currentRoute = "history" },
+                    onGoToLive = { currentRoute = "live" }
+                )
+                "history" -> HistoryScreen(onOpenChat = { currentRoute = "chat" })
+                "live" -> LiveVoiceScreen(onBack = { currentRoute = "chat" })
                 "providers" -> ProviderSetupScreen()
                 "memory" -> MemoryScreen()
                 "settings" -> SettingsScreen()

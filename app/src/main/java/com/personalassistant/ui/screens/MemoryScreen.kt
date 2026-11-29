@@ -26,6 +26,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -40,14 +42,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personalassistant.PersonalAssistantApp
+import com.personalassistant.data.db.MemoryFactEntity
 import com.personalassistant.ui.viewmodels.MemoryViewModel
 
 /**
- * Memory tab — everything here is editable:
- *  - rolling conversation summary,
- *  - long-term facts (add / edit / delete),
- *  - how many recent messages are kept verbatim (buffer size),
- *  - clear all memory.
+ * Memory tab with two scopes:
+ *  - "This chat": facts + summary that belong to the active conversation only.
+ *  - "Global": one final memory covering ALL chats (editable).
+ * Older messages are chunked and summarized automatically to keep token
+ * usage low; everything here is editable text.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,12 +64,18 @@ fun MemoryScreen() {
         )
     )
     val state by viewModel.state.collectAsState()
+    var tabIndex by remember { mutableStateOf(0) }
     var newFact by remember { mutableStateOf("") }
     var editingSummary by remember { mutableStateOf(false) }
     var summaryDraft by remember { mutableStateOf("") }
     var editingFactId by remember { mutableStateOf<Long?>(null) }
     var factDraft by remember { mutableStateOf("") }
     var confirmClear by remember { mutableStateOf(false) }
+
+    val isGlobal = tabIndex == 1
+    val facts = if (isGlobal) state.globalFacts else state.sessionFacts
+    val summary = if (isGlobal) state.globalSummary else state.sessionSummary
+    val chatTitle = state.sessions.firstOrNull { it.id == state.activeSessionId }?.title ?: "this chat"
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("Memory") }) }
@@ -75,119 +84,135 @@ fun MemoryScreen() {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text(
-                "The assistant remembers ${state.messageCount} messages. " +
-                    "Recent messages are kept verbatim; older ones are folded into the " +
-                    "summary below so nothing important is lost. Edit anything here — " +
-                    "changes apply to the next reply.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            // ---- Rolling summary ----
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "Conversation summary",
-                            style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.weight(1f)
-                        )
-                        IconButton(onClick = {
-                            summaryDraft = state.summary
-                            editingSummary = true
-                        }) {
-                            Icon(Icons.Default.Edit, contentDescription = "Edit summary")
-                        }
-                    }
-                    Text(
-                        state.summary.ifBlank { "(No summary yet — it builds up automatically as you chat.)" },
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
+            TabRow(selectedTabIndex = tabIndex) {
+                Tab(
+                    selected = tabIndex == 0,
+                    onClick = { tabIndex = 0 },
+                    text = { Text("This chat") }
+                )
+                Tab(
+                    selected = tabIndex == 1,
+                    onClick = { tabIndex = 1 },
+                    text = { Text("Global") }
+                )
             }
 
-            // ---- Long-term facts ----
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text("Things to remember", style = MaterialTheme.typography.titleSmall)
-                    Spacer(Modifier.height(8.dp))
-                    state.facts.forEach { fact ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Text(
+                    if (isGlobal) {
+                        "One final memory covering all your chats. The assistant " +
+                            "uses this to remember you across conversations."
+                    } else {
+                        "Memory for \"$chatTitle\" (${state.messageCount} messages). " +
+                            "Older messages are chunked and summarized automatically " +
+                            "to keep token usage low."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                // ---- Summary ----
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (editingFactId == fact.id) {
-                                OutlinedTextField(
-                                    value = factDraft,
-                                    onValueChange = { factDraft = it },
-                                    modifier = Modifier.weight(1f),
-                                    singleLine = true
-                                )
-                                TextButton(onClick = {
-                                    viewModel.updateFact(fact.id, factDraft)
-                                    editingFactId = null
-                                }) { Text("Save") }
-                            } else {
-                                Text(fact.text, modifier = Modifier.weight(1f))
-                                IconButton(onClick = {
+                            Text(
+                                if (isGlobal) "Global summary" else "Chat summary",
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(onClick = {
+                                summaryDraft = summary
+                                editingSummary = true
+                            }) {
+                                Icon(Icons.Default.Edit, contentDescription = "Edit summary")
+                            }
+                        }
+                        Text(
+                            summary.ifBlank { "(No summary yet — it builds up automatically as you chat.)" },
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
+
+                // ---- Facts ----
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(
+                            if (isGlobal) "Things to always remember" else "Things to remember in this chat",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        facts.forEach { fact ->
+                            FactRow(
+                                fact = fact,
+                                editing = editingFactId == fact.id,
+                                draft = factDraft,
+                                onDraftChange = { factDraft = it },
+                                onEdit = {
                                     editingFactId = fact.id
                                     factDraft = fact.text
-                                }) {
-                                    Icon(Icons.Default.Edit, contentDescription = "Edit")
-                                }
-                                IconButton(onClick = { viewModel.deleteFact(fact.id) }) {
-                                    Icon(Icons.Default.Delete, contentDescription = "Delete")
-                                }
+                                },
+                                onSave = {
+                                    viewModel.updateFact(fact.id, factDraft)
+                                    editingFactId = null
+                                },
+                                onDelete = { viewModel.deleteFact(fact.id) }
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = newFact,
+                                onValueChange = { newFact = it },
+                                label = { Text("e.g. My name is Saidul, I like tea") },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Button(onClick = {
+                                if (isGlobal) viewModel.addGlobalFact(newFact)
+                                else viewModel.addSessionFact(newFact)
+                                newFact = ""
+                            }) {
+                                Icon(Icons.Default.Add, contentDescription = null)
+                                Text("Add")
                             }
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = newFact,
-                            onValueChange = { newFact = it },
-                            label = { Text("e.g. My name is Saidul, I like tea") },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true
+                }
+
+                // ---- Buffer size (chunk window) ----
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(
+                            "Recent messages kept verbatim: ${state.bufferSize}",
+                            style = MaterialTheme.typography.titleSmall
                         )
-                        Spacer(Modifier.width(8.dp))
-                        Button(onClick = {
-                            viewModel.addFact(newFact)
-                            newFact = ""
-                        }) {
-                            Icon(Icons.Default.Add, contentDescription = null)
-                            Text("Add")
-                        }
+                        Slider(
+                            value = state.bufferSize.toFloat(),
+                            onValueChange = { viewModel.setBufferSize(it.toInt()) },
+                            valueRange = 2f..50f,
+                            steps = 47
+                        )
+                        Text(
+                            "Older messages are chunked and summarized, so token " +
+                                "usage stays low no matter how long the chat gets.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
-            }
 
-            // ---- Buffer size ----
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text(
-                        "Recent messages kept verbatim: ${state.bufferSize}",
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    Slider(
-                        value = state.bufferSize.toFloat(),
-                        onValueChange = { viewModel.setBufferSize(it.toInt()) },
-                        valueRange = 2f..50f,
-                        steps = 47
-                    )
-                    Text(
-                        "Higher = the assistant remembers more of the exact wording, " +
-                            "but uses more tokens per reply.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                OutlinedButton(onClick = { confirmClear = true }) {
+                    Text(if (isGlobal) "Clear global memory" else "Clear this chat's memory")
                 }
-            }
-
-            OutlinedButton(onClick = { confirmClear = true }) {
-                Text("Clear all memory")
             }
         }
     }
@@ -206,7 +231,8 @@ fun MemoryScreen() {
             },
             confirmButton = {
                 TextButton(onClick = {
-                    viewModel.saveSummary(summaryDraft)
+                    if (isGlobal) viewModel.saveGlobalSummary(summaryDraft)
+                    else viewModel.saveSessionSummary(summaryDraft)
                     editingSummary = false
                 }) { Text("Save") }
             },
@@ -219,11 +245,20 @@ fun MemoryScreen() {
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text("Clear all memory?") },
-            text = { Text("This deletes the summary and all remembered facts. Chat history is kept.") },
+            title = { Text("Clear memory?") },
+            text = {
+                Text(
+                    if (isGlobal) {
+                        "This deletes the global summary and all long-term facts."
+                    } else {
+                        "This deletes this chat's summary and facts. Chat history is kept."
+                    }
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
-                    viewModel.clearMemory()
+                    if (isGlobal) viewModel.clearGlobalMemory()
+                    else viewModel.clearSessionMemory()
                     confirmClear = false
                 }) { Text("Clear") }
             },
@@ -231,5 +266,36 @@ fun MemoryScreen() {
                 TextButton(onClick = { confirmClear = false }) { Text("Cancel") }
             }
         )
+    }
+}
+
+@Composable
+private fun FactRow(
+    fact: MemoryFactEntity,
+    editing: Boolean,
+    draft: String,
+    onDraftChange: (String) -> Unit,
+    onEdit: () -> Unit,
+    onSave: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (editing) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = onDraftChange,
+                modifier = Modifier.weight(1f),
+                singleLine = true
+            )
+            TextButton(onClick = onSave) { Text("Save") }
+        } else {
+            Text(fact.text, modifier = Modifier.weight(1f))
+            IconButton(onClick = onEdit) {
+                Icon(Icons.Default.Edit, contentDescription = "Edit")
+            }
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Default.Delete, contentDescription = "Delete")
+            }
+        }
     }
 }

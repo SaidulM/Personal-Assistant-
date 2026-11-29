@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.personalassistant.data.api.ChatRepository
 import com.personalassistant.data.api.ProviderException
+import com.personalassistant.data.db.ChatSessionEntity
 import com.personalassistant.data.db.MessageEntity
 import com.personalassistant.data.prefs.AppPreferences
 import com.personalassistant.ui.voice.Speaker
@@ -15,17 +16,22 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 data class ChatUiState(
     val messages: List<MessageEntity> = emptyList(),
+    val sessions: List<ChatSessionEntity> = emptyList(),
+    val activeSessionId: Long = 0L,
     val isLoading: Boolean = false,
+    val streamingText: String = "",
     val error: String? = null,
     val hasProvider: Boolean = false,
     val providerName: String = "",
     val modelName: String = "",
     val isModelFree: Boolean = false,
     val isListening: Boolean = false,
+    val partialTranscript: String = "",
     val isWakeListening: Boolean = false,
     val wakeWordActive: Boolean = false,
     val agentName: String = "Nova"
@@ -47,14 +53,28 @@ class ChatViewModel(
     init {
         viewModelScope.launch {
             combine(
-                repository.messages,
+                repository.sessions,
+                prefs.activeSessionId,
                 prefs.agentName,
                 prefs.wakeWordEnabled
-            ) { messages, agentName, wakeEnabled ->
-                Triple(messages, agentName, wakeEnabled)
-            }.collect { (messages, agentName, wakeEnabled) ->
+            ) { sessions, activeId, agentName, wakeEnabled ->
+                Quad(sessions, activeId, agentName, wakeEnabled)
+            }.collect { (sessions, activeId, agentName, wakeEnabled) ->
+                // Ensure there is always an active session.
+                val resolvedId = when {
+                    activeId != 0L && sessions.any { it.id == activeId } -> activeId
+                    sessions.isNotEmpty() -> sessions.first().id
+                    else -> {
+                        val id = repository.createSession()
+                        prefs.setActiveSession(id)
+                        id
+                    }
+                }
+                if (resolvedId != activeId) prefs.setActiveSession(resolvedId)
+
                 _state.value = _state.value.copy(
-                    messages = messages,
+                    sessions = sessions,
+                    activeSessionId = resolvedId,
                     agentName = agentName,
                     isWakeListening = wakeEnabled
                 )
@@ -62,7 +82,25 @@ class ChatViewModel(
                 if (wakeEnabled) startWakeWordLoop() else stopWakeWordLoop()
             }
         }
+
+        // Messages for the active session.
+        viewModelScope.launch {
+            prefs.activeSessionId.collectLatest { sessionId ->
+                if (sessionId != 0L) {
+                    repository.messagesFor(sessionId).collect { messages ->
+                        _state.value = _state.value.copy(messages = messages)
+                    }
+                }
+            }
+        }
     }
+
+    private data class Quad(
+        val sessions: List<ChatSessionEntity>,
+        val activeId: Long,
+        val agentName: String,
+        val wakeEnabled: Boolean
+    )
 
     private suspend fun refreshProviderInfo() {
         val has = repository.hasAnyProvider()
@@ -76,20 +114,66 @@ class ChatViewModel(
         )
     }
 
+    // -----------------------------------------------------------------------
+    // Sessions
+    // -----------------------------------------------------------------------
+
+    fun newChat() {
+        viewModelScope.launch {
+            val id = repository.createSession()
+            prefs.setActiveSession(id)
+            speaker.stop()
+        }
+    }
+
+    fun openSession(id: Long) {
+        viewModelScope.launch {
+            prefs.setActiveSession(id)
+        }
+    }
+
+    fun deleteSession(id: Long) {
+        viewModelScope.launch {
+            repository.deleteSession(id)
+            if (_state.value.activeSessionId == id) {
+                val remaining = repository.sessions.first()
+                val next = remaining.firstOrNull()?.id ?: repository.createSession()
+                prefs.setActiveSession(next)
+            }
+        }
+    }
+
+    fun renameSession(id: Long, title: String) {
+        viewModelScope.launch { repository.renameSession(id, title) }
+    }
+
+    // -----------------------------------------------------------------------
+    // Sending (streaming)
+    // -----------------------------------------------------------------------
+
     fun send(text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty() || _state.value.isLoading) return
+        val sessionId = _state.value.activeSessionId
+        if (sessionId == 0L) return
+
         sendJob?.cancel()
         sendJob = viewModelScope.launch {
-            _state.value = _state.value.copy(isLoading = true, error = null)
+            _state.value = _state.value.copy(isLoading = true, error = null, streamingText = "")
             try {
-                val reply = repository.sendUserMessage(trimmed)
-                if (prefs.ttsEnabled.firstOrNull() == true) speaker.speak(reply)
+                val reply = repository.sendUserMessage(sessionId, trimmed) { chunk ->
+                    _state.value = _state.value.copy(
+                        streamingText = _state.value.streamingText + chunk
+                    )
+                }
+                _state.value = _state.value.copy(streamingText = "")
+                if (prefs.ttsEnabled.first()) speaker.speak(reply)
             } catch (e: ProviderException) {
-                _state.value = _state.value.copy(error = e.message)
+                _state.value = _state.value.copy(error = e.message, streamingText = "")
             } catch (e: Exception) {
                 _state.value = _state.value.copy(
-                    error = "Something went wrong. Check your connection and try again."
+                    error = "Something went wrong. Check your connection and try again.",
+                    streamingText = ""
                 )
             } finally {
                 _state.value = _state.value.copy(isLoading = false)
@@ -101,9 +185,10 @@ class ChatViewModel(
         _state.value = _state.value.copy(error = null)
     }
 
-    fun newChat() {
+    fun clearCurrentChat() {
         viewModelScope.launch {
-            repository.clearChat()
+            val id = _state.value.activeSessionId
+            if (id != 0L) repository.clearChat(id)
             speaker.stop()
         }
     }
@@ -125,22 +210,29 @@ class ChatViewModel(
         onText: (String) -> Unit,
         onError: (String) -> Unit
     ) {
-        _state.value = _state.value.copy(isListening = true)
-        voice.startListening(
-            onResult = { text ->
-                _state.value = _state.value.copy(isListening = false)
-                onText(text)
-            },
-            onError = { message ->
-                _state.value = _state.value.copy(isListening = false)
-                onError(message)
-            }
-        )
+        viewModelScope.launch {
+            val lang = prefs.sttLanguage.first()
+            _state.value = _state.value.copy(isListening = true, partialTranscript = "")
+            voice.startListening(
+                languageTag = lang,
+                onResult = { text ->
+                    _state.value = _state.value.copy(isListening = false, partialTranscript = "")
+                    onText(text)
+                },
+                onError = { message ->
+                    _state.value = _state.value.copy(isListening = false, partialTranscript = "")
+                    onError(message)
+                },
+                onPartial = { partial ->
+                    _state.value = _state.value.copy(partialTranscript = partial)
+                }
+            )
+        }
     }
 
     fun stopTranscribing() {
         voice.stop()
-        _state.value = _state.value.copy(isListening = false)
+        _state.value = _state.value.copy(isListening = false, partialTranscript = "")
     }
 
     // -----------------------------------------------------------------------
@@ -158,7 +250,6 @@ class ChatViewModel(
                     val query = listenOnce()
                     _state.value = _state.value.copy(wakeWordActive = false)
                     if (!query.isNullOrBlank()) {
-                        // Strip the wake word itself if repeated.
                         val clean = query.replace(
                             Regex("(?i)\\b${Regex.escape(_state.value.agentName)}\\b"),
                             ""
@@ -166,7 +257,7 @@ class ChatViewModel(
                         if (clean.isNotBlank()) send(clean)
                     }
                 }
-                delay(300)
+                delay(400)
             }
         }
     }
@@ -179,8 +270,14 @@ class ChatViewModel(
 
     /** One recognition pass; returns the transcript or null on error/silence. */
     private suspend fun listenOnce(): String? {
+        val lang = try {
+            prefs.sttLanguage.first()
+        } catch (_: Exception) {
+            "bn-IN"
+        }
         return kotlinx.coroutines.suspendCancellableCoroutine { cont ->
             voice.startListening(
+                languageTag = lang,
                 onResult = { text -> if (!cont.isCompleted) cont.resume(text) {} },
                 onError = { if (!cont.isCompleted) cont.resume(null) {} }
             )
@@ -208,10 +305,3 @@ class ChatViewModel(
         }
     }
 }
-
-private suspend fun kotlinx.coroutines.flow.Flow<Boolean>.firstOrNull(): Boolean? =
-    try {
-        first()
-    } catch (_: Exception) {
-        null
-    }
