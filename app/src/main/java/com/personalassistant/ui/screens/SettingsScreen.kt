@@ -1,0 +1,191 @@
+package com.personalassistant.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.personalassistant.PersonalAssistantApp
+import com.personalassistant.ui.viewmodels.SettingsViewModel
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen() {
+    val app = remember { PersonalAssistantApp.instance() }
+    val viewModel: SettingsViewModel = viewModel(
+        factory = SettingsViewModel.factory(
+            app.container.prefs,
+            app.container.keyStore
+        )
+    )
+    val state by viewModel.state.collectAsState()
+    var nameDraft by remember(state.agentName) { mutableStateOf(state.agentName) }
+    var promptDraft by remember(state.systemPrompt) { mutableStateOf(state.systemPrompt) }
+    var confirmRemoveKeys by remember { mutableStateOf(false) }
+
+    Scaffold(
+        topBar = { TopAppBar(title = { Text("Settings") }) }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(16.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // ---- Agent name + wake word ----
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text("Agent name (wake word)", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = nameDraft,
+                            onValueChange = { nameDraft = it },
+                            label = { Text("Name") },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
+                        )
+                        Spacer(Modifier.padding(horizontal = 4.dp))
+                        TextButton(onClick = { viewModel.setAgentName(nameDraft) }) {
+                            Text("Save")
+                        }
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Wake-word listening")
+                            Text(
+                                "Mic stays on and waits for you to say \"${state.agentName}\". " +
+                                    "Then speak your question.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = state.wakeWordEnabled,
+                            onCheckedChange = viewModel::setWakeWordEnabled
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Read replies aloud")
+                            Text(
+                                "Uses text-to-speech to speak the assistant's replies.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = state.ttsEnabled,
+                            onCheckedChange = viewModel::setTtsEnabled
+                        )
+                    }
+                }
+            }
+
+            // ---- Behaviour ----
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text(
+                        "Creativity (temperature): ${"%.1f".format(state.temperature)}",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Slider(
+                        value = state.temperature,
+                        onValueChange = viewModel::setTemperature,
+                        valueRange = 0f..1.5f
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text("System prompt", style = MaterialTheme.typography.titleSmall)
+                    OutlinedTextField(
+                        value = promptDraft,
+                        onValueChange = { promptDraft = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 3
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(onClick = { viewModel.setSystemPrompt(promptDraft) }) {
+                        Text("Save system prompt")
+                    }
+                }
+            }
+
+            // ---- Security ----
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text("Security", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "• API keys live in AES-256 encrypted storage (Android Keystore).\n" +
+                            "• Keys are excluded from cloud backup.\n" +
+                            "• All traffic is HTTPS; plain HTTP is allowed only to localhost.\n" +
+                            "• Release builds strip all logging and obfuscate the code.\n" +
+                            "• ${state.configuredKeyCount} key(s) currently saved.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(onClick = { confirmRemoveKeys = true }) {
+                        Text("Remove all API keys")
+                    }
+                }
+            }
+
+            Text(
+                "Personal Assistant v1.0 · Android 11+ · Made for private, on-device AI chat.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+
+    if (confirmRemoveKeys) {
+        AlertDialog(
+            onDismissRequest = { confirmRemoveKeys = false },
+            title = { Text("Remove all API keys?") },
+            text = { Text("Every saved key will be permanently deleted from encrypted storage.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.removeAllKeys()
+                    confirmRemoveKeys = false
+                }) { Text("Remove") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRemoveKeys = false }) { Text("Cancel") }
+            }
+        )
+    }
+}

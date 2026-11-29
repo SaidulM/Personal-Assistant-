@@ -1,0 +1,46 @@
+package com.personalassistant
+
+import android.app.Application
+import android.content.Context
+import com.personalassistant.data.api.ChatRepository
+import com.personalassistant.data.api.ProviderClient
+import com.personalassistant.data.db.AppDatabase
+import com.personalassistant.data.memory.MemoryManager
+import com.personalassistant.data.prefs.AppPreferences
+import com.personalassistant.data.prefs.SecureKeyStore
+import com.personalassistant.ui.voice.Speaker
+import com.personalassistant.ui.voice.VoiceHelper
+
+/**
+ * Manual dependency container (no DI framework needed at this size).
+ * Everything is created once and shared across ViewModels.
+ */
+class PersonalAssistantApp : Application() {
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        INSTANCE = this
+        container = AppContainer(this)
+    }
+
+    companion object {
+        @Volatile
+        private var INSTANCE: PersonalAssistantApp? = null
+
+        fun instance(): PersonalAssistantApp =
+            INSTANCE ?: throw IllegalStateException("Application not initialized")
+    }
+}
+
+class AppContainer(context: Context) {
+    val db: AppDatabase = AppDatabase.getInstance(context)
+    val keyStore = SecureKeyStore(context)
+    val prefs = AppPreferences(context)
+    val client = ProviderClient()
+    val memory = MemoryManager(db, prefs)
+    val repository = ChatRepository(client, keyStore, prefs, db, memory)
+    val voice = VoiceHelper(context)
+    val speaker = Speaker(context)
+}
