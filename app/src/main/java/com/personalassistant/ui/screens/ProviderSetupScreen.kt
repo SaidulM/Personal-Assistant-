@@ -84,9 +84,8 @@ fun ProviderSetupScreen() {
         ) {
             item {
                 Text(
-                    "Keys are stored encrypted on this device (AES-256) and are never " +
-                        "shared or logged. You can save several keys per provider — if one " +
-                        "fails, the app automatically tries the next.",
+                    "Keys are encrypted on this device and sent to the selected provider for authentication. " +
+                        "On authentication failure, another saved key may be tried.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 8.dp)
