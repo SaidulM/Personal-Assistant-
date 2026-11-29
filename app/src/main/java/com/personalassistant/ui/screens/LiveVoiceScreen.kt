@@ -48,6 +48,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -138,8 +139,8 @@ fun LiveVoiceScreen(onBack: () -> Unit) {
             // Keep controls visible even on smaller phones or with a large font.
             val orbSize = if (maxHeight < 520.dp) 128.dp else if (maxHeight < 680.dp) 180.dp else 220.dp
             val subtitleScroll = rememberScrollState()
-            LaunchedEffect(state.userSubtitle, state.aiSubtitle) {
-                subtitleScroll.animateScrollTo(subtitleScroll.maxValue)
+            LaunchedEffect(subtitleScroll) {
+                snapshotFlow { subtitleScroll.maxValue }.collect { subtitleScroll.scrollTo(it) }
             }
             Column(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 8.dp),

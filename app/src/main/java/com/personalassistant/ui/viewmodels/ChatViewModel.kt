@@ -52,6 +52,7 @@ class ChatViewModel(
     private var wakeJob: Job? = null
     private var chatVisible = false
     private var wakeEnabled = false
+    private var voiceUnavailableReported = false
 
     init {
         viewModelScope.launch {
@@ -130,9 +131,19 @@ class ChatViewModel(
     }
 
     private fun updateWakeListening() {
-        if (wakeEnabled && chatVisible && !_state.value.isListening && !_state.value.isLoading) startWakeWordLoop()
-        else stopWakeWordLoop()
-        _state.value = _state.value.copy(isWakeListening = wakeEnabled && chatVisible && !_state.value.isLoading && !_state.value.isListening)
+        val shouldListen = wakeEnabled && chatVisible && !_state.value.isListening && !_state.value.isLoading
+        val available = !shouldListen || voice.isAvailable()
+        if (shouldListen && available) {
+            voiceUnavailableReported = false
+            startWakeWordLoop()
+        } else {
+            stopWakeWordLoop()
+            if (shouldListen && !available && !voiceUnavailableReported) {
+                voiceUnavailableReported = true
+                _state.value = _state.value.copy(error = "Speech recognition is unavailable. Install or enable a speech recognition service.")
+            }
+        }
+        _state.value = _state.value.copy(isWakeListening = shouldListen && available)
     }
 
     // -----------------------------------------------------------------------
