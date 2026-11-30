@@ -8,6 +8,11 @@ import com.personalassistant.data.db.ChatSessionEntity
 import com.personalassistant.data.db.ChatStore
 import com.personalassistant.data.db.MessageEntity
 import com.personalassistant.data.db.invalidateMemoryState
+import com.personalassistant.data.db.MemoryStateEntity
+import com.personalassistant.data.memory.MemoryManager
+import com.personalassistant.data.prefs.AppPreferences
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -38,6 +43,48 @@ class ChatStoreAndroidTest {
             val first = db.memoryStateDao().get(0)
             invalidateMemoryState(db, 0)
             assertNotEquals(first, db.memoryStateDao().get(0))
+            assertEquals("", db.memoryStateDao().get(0)?.summary)
+        } finally { db.close() }
+    }
+
+    @Test fun clearingChatWhileSummaryRunsDoesNotRestoreOldMemory() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        try {
+            val id = db.chatSessionDao().insert(ChatSessionEntity())
+            repeat(80) { db.messageDao().insert(MessageEntity(sessionId = id, role = "user", content = "old $it")) }
+            val started = CompletableDeferred<Unit>()
+            val resume = CompletableDeferred<Unit>()
+            val memory = MemoryManager(db, AppPreferences(context))
+            val job = async {
+                memory.maybeSummarizeSession(id) {
+                    started.complete(Unit)
+                    resume.await()
+                    "old private details"
+                }
+            }
+            started.await()
+            ChatStore(db).clearChat(id)
+            resume.complete(Unit)
+            job.await()
+            assertEquals("", db.memoryStateDao().get(id)?.summary)
+        } finally { db.close() }
+    }
+
+    @Test fun clearingGlobalMemoryWhileSummaryRunsDoesNotRestoreIt() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        try {
+            val id = db.chatSessionDao().insert(ChatSessionEntity())
+            db.memoryStateDao().save(MemoryStateEntity(sessionId = id, summary = "old details"))
+            val started = CompletableDeferred<Unit>()
+            val resume = CompletableDeferred<Unit>()
+            val memory = MemoryManager(db, AppPreferences(context))
+            val job = async { memory.refreshGlobalSummary { started.complete(Unit); resume.await(); "old details" } }
+            started.await()
+            memory.clearGlobalMemory()
+            resume.complete(Unit)
+            job.await()
             assertEquals("", db.memoryStateDao().get(0)?.summary)
         } finally { db.close() }
     }

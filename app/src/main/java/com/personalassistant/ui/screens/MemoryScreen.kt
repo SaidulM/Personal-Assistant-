@@ -249,9 +249,9 @@ fun MemoryScreen() {
             text = {
                 Text(
                     if (isGlobal) {
-                        "This deletes the global summary and all long-term facts."
+                        "This deletes the global summary and all long-term facts. Future summaries may recreate details from chat summaries that are kept."
                     } else {
-                        "This deletes this chat's summary and facts. Chat history is kept."
+                        "This deletes this chat's summary and facts. Chat history is kept and may be summarized again; the global summary may also retain details."
                     }
                 )
             },
