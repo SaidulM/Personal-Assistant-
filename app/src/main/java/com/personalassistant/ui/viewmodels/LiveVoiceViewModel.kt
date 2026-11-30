@@ -60,6 +60,9 @@ class LiveVoiceViewModel(
     fun start() {
         if (running) return
         running = true
+        // Mark ownership before the loop starts so chat dictation/wake recognition
+        // cannot take over the shared recognizer during a minimize transition.
+        _state.value = _state.value.copy(liveState = LiveState.Listening, error = null)
         loopJob = viewModelScope.launch { loop() }
     }
 
