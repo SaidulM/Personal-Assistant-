@@ -35,4 +35,12 @@ class ConversationContextTest {
         assertEquals(1, matches.size)
         assertTrue(matches.first().textSegment().text().contains("রসগোল্লা"))
     }
+
+    @Test fun longHistoryReturnsExcerptNearTheMatchingTerm() {
+        val history = listOf(MessageEntity(sessionId = 5, role = "user", content = "x".repeat(2000) + " বিশেষতথ্য " + "y".repeat(1000)))
+        val matches = HistoryRetriever(history).retrieve(Query.from("বিশেষতথ্য"))
+        assertEquals(1, matches.size)
+        assertTrue(matches.first().textSegment().text().contains("বিশেষতথ্য"))
+        assertTrue(matches.first().textSegment().text().length <= 620)
+    }
 }

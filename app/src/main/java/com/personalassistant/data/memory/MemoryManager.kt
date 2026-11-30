@@ -94,7 +94,13 @@ class MemoryManager(
         }
         val snapshot = SessionSnapshotMemory(sessionId)
         snapshot.add(SystemMessage.from(enhancedSystem))
-        all.drop(contextStart).forEach { snapshot.add(it.toLangChainMessage()) }
+        val recent = all.drop(contextStart)
+        recent.forEachIndexed { index, message ->
+            // Preserve the current user request in full; cap older large attachments.
+            val bounded = if (index == recent.lastIndex || message.content.length <= 4000) message
+                else message.copy(content = message.content.take(2500) + "\n[Earlier message truncated for context; full text remains in history.]\n" + message.content.takeLast(1500))
+            snapshot.add(bounded.toLangChainMessage())
+        }
         return snapshot.messages().map { message ->
             when (message) {
                 is SystemMessage -> ChatMessageDto("system", message.text())
@@ -117,7 +123,11 @@ class MemoryManager(
         // At most one summary call per six new messages; no burst after a long offline period.
         if (all.size - already < CHUNK_SIZE) return
         val target = already + CHUNK_SIZE
-        val transcript = all.subList(already, target).joinToString("\n") { "${it.role}: ${it.content}" }
+        val transcript = all.subList(already, target).joinToString("\n") { message ->
+            val content = if (message.content.length <= 3000) message.content else
+                message.content.take(1800) + "\n[Message truncated for summary; full text remains in history.]\n" + message.content.takeLast(1200)
+            "${message.role}: $content"
+        }
         val prompt = PromptTemplate.from(
             "Update this chat memory with the new conversation. Preserve important names, facts, " +
                 "preferences, decisions and unresolved tasks. Do not invent facts. " +

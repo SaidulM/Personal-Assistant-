@@ -36,7 +36,14 @@ class HistoryRetriever(private val history: List<MessageEntity>) : ContentRetrie
         }.filter { it.third > 0 }
             .sortedWith(compareByDescending<Triple<Int, MessageEntity, Int>> { it.third }.thenByDescending { it.first })
             .take(4)
-            .map { (_, msg, _) -> Content.from("${msg.role}: ${msg.content.take(600)}") }
+            .map { (_, msg, _) ->
+                val normalized = normalize(msg.content)
+                val match = terms.sortedByDescending { it.length }.map { normalized.indexOf(it) }.firstOrNull { it >= 0 } ?: 0
+                val start = (match - 150).coerceIn(0, msg.content.length)
+                val end = (start + 600).coerceAtMost(msg.content.length)
+                val excerpt = (if (start > 0) "…" else "") + msg.content.substring(start, end) + (if (end < msg.content.length) "…" else "")
+                Content.from("${msg.role}: $excerpt")
+            }
     }
 }
 
