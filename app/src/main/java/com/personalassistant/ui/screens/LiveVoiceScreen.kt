@@ -92,7 +92,7 @@ import kotlin.math.sin
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LiveVoiceScreen(onBack: () -> Unit, onMinimize: () -> Unit, autoStart: Boolean = true) {
+fun LiveVoiceScreen(onBack: () -> Unit, onMinimize: () -> Unit, onSettings: () -> Unit, autoStart: Boolean = true) {
     val app = remember { PersonalAssistantApp.instance() }
     val viewModel = app.container.liveVoice
     val state by viewModel.state.collectAsState()
@@ -201,8 +201,11 @@ fun LiveVoiceScreen(onBack: () -> Unit, onMinimize: () -> Unit, autoStart: Boole
                     color = Color.White.copy(alpha = 0.8f),
                     style = MaterialTheme.typography.titleMedium
                 )
-                TextButton(onClick = { if (backgroundEnabled) BackgroundVoice.stop(context) else confirmBackground = true }) {
-                    Text(if (backgroundEnabled) "Stop background bubble" else "Enable background bubble", color = Color.White)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { if (backgroundEnabled) BackgroundVoice.stop(context) else confirmBackground = true }) {
+                        Text(if (backgroundEnabled) "Stop background bubble" else "Enable background bubble", color = Color.White)
+                    }
+                    TextButton(onClick = onSettings) { Text("Speech settings", color = Color.White) }
                 }
                 Spacer(Modifier.height(4.dp))
                 VoiceOrb(

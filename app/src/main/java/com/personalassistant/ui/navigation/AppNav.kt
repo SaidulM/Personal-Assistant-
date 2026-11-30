@@ -103,7 +103,8 @@ fun AppNav(openLiveEvent: Int = 0) {
                         liveVoiceActive = (minimized || backgroundEnabled) && liveState.liveState != LiveState.Idle)
                     "history" -> HistoryScreen(onOpenChat = { navigate("chat") })
                     "live" -> LiveVoiceScreen(onBack = { minimized = false; navigate("chat") },
-                        onMinimize = { minimized = true; navigate("chat") }, autoStart = !restoring)
+                        onMinimize = { minimized = true; navigate("chat") },
+                        onSettings = { live.stop(); restoring = true; navigate("settings") }, autoStart = !restoring)
                     "providers" -> ProviderSetupScreen()
                     "memory" -> MemoryScreen()
                     "connections" -> ConnectionsScreen()

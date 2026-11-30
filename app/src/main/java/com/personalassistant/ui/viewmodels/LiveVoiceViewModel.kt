@@ -103,7 +103,11 @@ class LiveVoiceViewModel(
                         _state.value = _state.value.copy(liveState = LiveState.Transcribing, micLevel = 0f)
                         transcriber.transcribe(key, audio, prefs.sttLanguage.first())
                     }
-                } else listenOnce()
+                } else try {
+                    kotlinx.coroutines.withTimeout(30000) { listenOnce() }
+                } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+                    throw IllegalStateException("Android speech service did not respond. Check its settings or choose Groq Whisper.")
+                }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) {
                 _state.value = _state.value.copy(error = e.message ?: "Speech transcription failed. Check settings and resume.")

@@ -37,7 +37,11 @@ class GroqTranscriber(private val endpoint: String = "https://api.groq.com/opena
                     if (!cont.isActive) return
                     if (!it.isSuccessful) { cont.resumeWithException(IllegalStateException("Groq speech transcription failed (HTTP ${it.code}). Check speech access, quota and key.")); return }
                     try {
-                        val text = JsonParser.parseString(it.body?.string().orEmpty()).asJsonObject.get("text")?.asString?.trim().orEmpty()
+                        val responseBody = it.body ?: throw IllegalStateException("Empty response")
+                        val source = responseBody.source()
+                        source.request(131073)
+                        if (source.buffer.size > 131072) throw IllegalStateException("Response too large")
+                        val text = JsonParser.parseString(source.readUtf8()).asJsonObject.get("text")?.asString?.trim().orEmpty()
                         cont.resume(text)
                     } catch (_: Exception) { if (cont.isActive) cont.resumeWithException(IllegalStateException("Invalid speech transcription response.")) }
                 }
