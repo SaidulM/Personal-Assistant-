@@ -11,16 +11,11 @@ step() {
 }
 step assemble ./gradlew assembleDebug --stacktrace
 step install adb install -r app/build/outputs/apk/debug/app-debug.apk
-step create-temp adb shell mkdir -p /data/local/tmp/pa-bn-model
+step create-model-dir adb shell run-as com.personalassistant.debug mkdir -p no_backup/speech/bn-2026-02-09 files
 for f in encoder.onnx decoder.onnx joiner.onnx tokens.txt; do
-    step "push-$f" adb push "/tmp/sherpa-onnx-streaming-zipformer-bn-vosk-2026-02-09/$f" "/data/local/tmp/pa-bn-model/$f"
+    step "copy-$f" adb shell -T "run-as com.personalassistant.debug sh -c 'cat > no_backup/speech/bn-2026-02-09/$f'" < "/tmp/sherpa-onnx-streaming-zipformer-bn-vosk-2026-02-09/$f"
 done
-step push-audio adb push /tmp/bn-test.wav /data/local/tmp/pa-bn.wav
-step create-model-dir adb shell run-as com.personalassistant.debug mkdir -p no_backup/speech/bn-2026-02-09
-for f in encoder.onnx decoder.onnx joiner.onnx tokens.txt; do
-    step "copy-$f" adb shell run-as com.personalassistant.debug cp "/data/local/tmp/pa-bn-model/$f" "no_backup/speech/bn-2026-02-09/$f"
-done
-step copy-audio adb shell run-as com.personalassistant.debug cp /data/local/tmp/pa-bn.wav files/bn-test.wav
+step copy-audio adb shell -T "run-as com.personalassistant.debug sh -c 'cat > files/bn-test.wav'" < /tmp/bn-test.wav
 ./gradlew connectedDebugAndroidTest --stacktrace > /tmp/android-test.log 2>&1 || { tail -120 /tmp/android-test.log; exit 1; }
 python3 -c "import glob,xml.etree.ElementTree as E; cases=[c for p in glob.glob('app/build/outputs/androidTest-results/connected/**/*.xml',recursive=True) for c in E.parse(p).getroot().iter('testcase') if c.get('name')=='bundledFixtureTranscribesLocallyWithoutAnApiKey']; assert cases and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases), 'Real Bengali model test missing or skipped'"
 adb install -r app/build/outputs/apk/debug/app-debug.apk
