@@ -2,6 +2,7 @@ package com.personalassistant
 
 import android.Manifest
 import android.provider.Settings
+import android.os.ParcelFileDescriptor
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
 import androidx.test.platform.app.InstrumentationRegistry
@@ -21,8 +22,11 @@ class BackgroundVoiceAndroidTest {
     @Test fun overlayServiceSurvivesActivityStopAndStopsExplicitly() = runBlocking {
         val context = compose.activity
         val shell = InstrumentationRegistry.getInstrumentation().uiAutomation
-        shell.executeShellCommand("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow").close()
-        assertTrue("Overlay permission should be granted in the emulator", Settings.canDrawOverlays(context))
+        fun command(command: String): String = ParcelFileDescriptor.AutoCloseInputStream(shell.executeShellCommand(command))
+            .bufferedReader().use { it.readText() }
+        val granted = command("appops set ${context.packageName} SYSTEM_ALERT_WINDOW allow")
+        val status = command("appops get ${context.packageName} SYSTEM_ALERT_WINDOW")
+        assertTrue("Overlay permission should be granted in the emulator. $granted $status", Settings.canDrawOverlays(context))
         try {
             compose.runOnUiThread { assertTrue(BackgroundVoice.start(context)) }
             withTimeout(15000) { while (!BackgroundVoice.ready.value) delay(50) }
