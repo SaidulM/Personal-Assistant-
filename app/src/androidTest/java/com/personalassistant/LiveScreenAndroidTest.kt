@@ -3,7 +3,6 @@ package com.personalassistant
 import android.Manifest
 import androidx.test.rule.GrantPermissionRule
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
