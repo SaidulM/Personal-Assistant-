@@ -54,6 +54,10 @@ class MemoryManager(
 
         val systemText = buildString {
             append(systemPrompt)
+            append("\n\nApplication capability note: this app supplies text and any explicitly included search snippets. " +
+                "It does not provide screen vision, device control, sign-in, OTP or payment tools. " +
+                "Never claim to have performed a real-world action without a tool result confirming it. " +
+                "When an unsupported action is requested, explain briefly and offer a useful alternative.")
             if (!globalState?.summary.isNullOrBlank()) {
                 append("\n\n[What you remember about the user across all chats]\n")
                 append(globalState.summary)

@@ -100,6 +100,7 @@ class ChatStoreAndroidTest {
             memory.maybeSummarizeSession(id) { "Name: Rina" }
             assertEquals("Name: Rina", db.memoryStateDao().get(id)?.summary)
             assertEquals(2, db.memoryStateDao().get(id)?.summarizedCount)
+            assertTrue(memory.buildMessages(id).first().content.contains("Never claim to have performed"))
             assertTrue(memory.buildMessages(id).any { it.content == "My name is Rina" })
             assertTrue(memory.buildMessages(id).any { it.content == "Hello Rina" })
         } finally { db.close() }
