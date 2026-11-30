@@ -128,9 +128,6 @@ class ChatRepository(
     ): String {
         val provider = activeProvider()
         val model = activeModel(provider)
-        // Do not send attached files or history to the search service.
-        val results = if (search) webSearch.search(text.substringBefore("\n\n[Attached text file:").take(400),
-            keyStore.getBraveSearchKey()) else emptyList()
         // 1) Persist the user's message (original language).
         val userMessageId = chatStore.appendIfSessionExists(MessageEntity(sessionId = sessionId, role = "user", content = text))
             ?: throw ProviderException("This chat no longer exists. Open another chat and try again.")
@@ -140,6 +137,11 @@ class ChatRepository(
         if (session != null && session.title == "New chat") {
             db.chatSessionDao().setTitle(sessionId, text.take(40))
         }
+
+        // Search receives only the question, not attached files or history.
+        // The user message is saved first so a failed search doesn't erase it.
+        val results = if (search) webSearch.search(text.substringBefore("\n\n[Attached text file:").take(400),
+            keyStore.getBraveSearchKey()) else emptyList()
 
         // 2) Build the context (memory + recent chunks).
         val messages = memory.buildMessages(sessionId)
@@ -186,23 +188,23 @@ class ChatRepository(
                 ?: throw ProviderException("Provider is not available.")
             val selection = prefs.selectedModel(providerId)
             if (selection == AppPreferences.AUTO && prefs.discoveredAutoModel(providerId) == null) {
-                // Existing installations may have saved keys before live discovery
-                // existed. Discover on first use as well as after a new key is saved.
-                val ids = client.fetchModelIds(candidate, if (candidate.requiresKey) key else "")
-                if (ids.isNotEmpty()) {
-                    val paid = prefs.paidAutoEnabled(providerId)
-                    prefs.setDiscoveredAutoModel(providerId, AutoModelResolver.resolve(candidate, ids, paid), paid)
+                // Do not guess a possibly stale or billable catalog ID on discovery failure.
+                val ids = client.discoverModelIds(candidate, if (candidate.requiresKey) key else "")
+                    .getOrElse { throw ProviderException("Could not discover models for ${candidate.name}. Refresh in Providers or select a model manually.", retryable = false) }
+                if (ids.isEmpty()) throw ProviderException("${candidate.name} returned no models. Refresh or select a model manually.", retryable = false)
+                val paid = prefs.paidAutoEnabled(providerId)
+                prefs.setDiscoveredAutoModel(providerId, AutoModelResolver.resolve(candidate, ids, paid), paid)
+            }
+            val resolvedModelId = if (selection == AppPreferences.AUTO) {
+                val autoId = prefs.discoveredAutoModel(providerId)
+                val paid = prefs.paidAutoEnabled(providerId)
+                if (autoId == null || autoId == AutoModelResolver.NO_KNOWN_MODEL || (!paid && !AutoModelResolver.isKnownFree(candidate, autoId))) {
+                    throw ProviderException("No known model for this Auto mode on ${candidate.name}. Open Providers, refresh models and select one manually.", retryable = false)
                 }
-            }
-            if (selection == AppPreferences.AUTO && !prefs.paidAutoEnabled(providerId) &&
-                candidate.bestFreeModel() == null && prefs.discoveredAutoModel(providerId) == null) {
-                throw ProviderException("No known free model for ${candidate.name}. Select a model manually or enable paid Auto in Providers.", retryable = false)
-            }
-            if (selection == AppPreferences.AUTO &&
-                prefs.discoveredAutoModel(providerId) == AutoModelResolver.NO_KNOWN_MODEL) {
-                throw ProviderException("No known model for this Auto mode on ${candidate.name}. Open Providers, refresh models and select one manually.", retryable = false)
-            }
-            val candidateModel = activeModel(candidate)
+                autoId
+            } else selection
+            val candidateModel = candidate.modelById(resolvedModelId)
+                ?: ModelInfo(resolvedModelId, resolvedModelId, isFree = AutoModelResolver.isKnownFree(candidate, resolvedModelId))
             val reply = try {
                 streamWithKeyRotation(candidate, candidateModel.id, listOf(key), requestMessages, temperature) { token ->
                     streamed.append(token)

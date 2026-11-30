@@ -119,6 +119,7 @@ class ChatViewModel(
         val noAuto = if (provider == null || prefs.selectedModel(provider.id) != AppPreferences.AUTO) false else {
             val resolved = prefs.discoveredAutoModel(provider.id)
             resolved == com.personalassistant.data.api.AutoModelResolver.NO_KNOWN_MODEL ||
+                (!prefs.paidAutoEnabled(provider.id) && resolved != null && !com.personalassistant.data.api.AutoModelResolver.isKnownFree(provider, resolved)) ||
                 (resolved == null && !prefs.paidAutoEnabled(provider.id) && provider.bestFreeModel() == null)
         }
         _state.value = _state.value.copy(

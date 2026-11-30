@@ -75,8 +75,7 @@ images or device content unless those are explicitly supplied through a supporte
 Saving a checked API key activates that provider. Auto model selection prefers a
 known free model in its latest discovered model list; paid Auto requires explicit opt-in. If discovery succeeds but no
 known suitable model is found, choose an accessible model manually instead of silently
-using a different provider or a potentially paid model. If discovery is unavailable,
-the catalog default is used and may be outdated. A successful key check does not prove
+using a different provider or a potentially paid model. If discovery is unavailable, Auto reports an error instead of guessing a model; an explicit model selection can still be used. A successful key check does not prove
 that every model is available to that account.
 
 The Search chip sends the question (up to 400 characters) to Brave Search and sends

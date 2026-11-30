@@ -41,4 +41,13 @@ class AutoModelResolverTest {
         assertEquals(listOf("gemini-2.5-flash", "gemini-2.5-pro"),
             AutoModelResolver.recommended(p, listOf("image-only", "gemini-2.5-pro", "gemini-2.5-flash")))
     }
+
+    @Test fun oldCachedPaidModelIsNotConsideredFree() {
+        val openai = ProviderCatalog.byId("openai")!!
+        assertFalse(AutoModelResolver.isKnownFree(openai, "gpt-4.1"))
+        assertFalse(AutoModelResolver.isKnownFree(openai, null))
+        val router = ProviderCatalog.byId("openrouter")!!
+        assertTrue(AutoModelResolver.isKnownFree(router, "vendor/chat:free"))
+        assertFalse(AutoModelResolver.isKnownFree(router, "vendor/chat"))
+    }
 }

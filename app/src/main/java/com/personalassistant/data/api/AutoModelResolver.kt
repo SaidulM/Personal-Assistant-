@@ -21,6 +21,10 @@ object AutoModelResolver {
         return NO_KNOWN_MODEL
     }
 
+    fun isKnownFree(provider: Provider, modelId: String?): Boolean = modelId != null &&
+        (provider.modelById(modelId)?.isFree == true ||
+            (provider.id == "openrouter" && modelId.endsWith(":free", ignoreCase = true)))
+
     fun recommended(provider: Provider, liveIds: List<String>): List<String> {
         val available = liveIds.toSet()
         return (listOfNotNull(provider.bestFreeModel()?.id, provider.bestModelId) + provider.models.map { it.id })

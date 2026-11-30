@@ -233,6 +233,7 @@ private fun ProviderCard(
 
                 // ---- Add a new key: input -> Check -> Save ----
                 if (provider.requiresKey) {
+                    Text("Checking may make a small API request and may consume quota or incur charges.", style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(
                         value = state.keyInput,
                         onValueChange = onKeyInput,
