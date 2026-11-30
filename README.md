@@ -106,6 +106,10 @@ available Android speech service; Bengali recognition depends on the device.
 Opening the live voice screen starts listening after Android grants microphone permission.
 The conversation alternates listening, an AI request and device text-to-speech, then listens
 again; this is not Gemini's native low-latency audio streaming and does not support
-barging in while the assistant speaks. Pause stops it; leaving or backgrounding the screen
+barging in while the assistant speaks. The optional live Search chip sends each spoken transcript to Brave (same separate key and cost as typed search). Pause stops it; leaving or backgrounding the screen
 stops the microphone. Settings lists voices reported by the installed Android TTS engine;
 availability, language support and network use depend on that engine and device.
+
+Curated model IDs include entries checked against the community models.dev metadata at
+commit `90fb4ba8344fe2d623e8e18cbc68aa9efcc4b769`. They are suggestions, not a live
+ranking; an account's returned list and model entitlement can change.

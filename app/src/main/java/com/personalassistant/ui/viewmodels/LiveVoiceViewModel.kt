@@ -27,7 +27,8 @@ data class LiveVoiceUiState(
     /** Subtitle: what the AI is saying. */
     val aiSubtitle: String = "",
     val error: String? = null,
-    val agentName: String = "Nova"
+    val agentName: String = "Nova",
+    val searchEnabled: Boolean = false
 )
 
 /**
@@ -62,6 +63,8 @@ class LiveVoiceViewModel(
         loopJob = viewModelScope.launch { loop() }
     }
 
+    fun setSearchEnabled(enabled: Boolean) { _state.value = _state.value.copy(searchEnabled = enabled) }
+
     fun stop() {
         running = false
         loopJob?.cancel()
@@ -94,7 +97,7 @@ class LiveVoiceViewModel(
                 break
             }
             val reply = try {
-                repository.sendUserMessage(sessionId, heard) { chunk ->
+                repository.sendUserMessage(sessionId, heard, search = _state.value.searchEnabled) { chunk ->
                     _state.value = _state.value.copy(
                         aiSubtitle = _state.value.aiSubtitle + chunk
                     )

@@ -34,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -207,6 +208,8 @@ fun LiveVoiceScreen(onBack: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.height(8.dp))
+                FilterChip(selected = state.searchEnabled, onClick = { viewModel.setSearchEnabled(!state.searchEnabled) },
+                    label = { Text(if (state.searchEnabled) "Brave search on · transcript sent to Brave" else "Search off") })
                 if (state.liveState == LiveState.Idle) {
                     Button(onClick = { micPermission.launch(Manifest.permission.RECORD_AUDIO) }) {
                         Icon(Icons.Default.Mic, contentDescription = null)

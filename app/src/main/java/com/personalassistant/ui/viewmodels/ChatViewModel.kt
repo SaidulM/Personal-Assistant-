@@ -116,10 +116,15 @@ class ChatViewModel(
         val has = repository.hasAnyProvider()
         val provider = if (has) repository.activeProvider() else null
         val model = provider?.let { repository.activeModel(it) }
+        val noAuto = if (provider == null || prefs.selectedModel(provider.id) != AppPreferences.AUTO) false else {
+            val resolved = prefs.discoveredAutoModel(provider.id)
+            resolved == com.personalassistant.data.api.AutoModelResolver.NO_KNOWN_MODEL ||
+                (resolved == null && !prefs.paidAutoEnabled(provider.id) && provider.bestFreeModel() == null)
+        }
         _state.value = _state.value.copy(
             hasProvider = has,
             providerName = provider?.name ?: "",
-            modelName = model?.displayName ?: "",
+            modelName = if (noAuto) "Auto · choose a model" else model?.displayName ?: "",
             isModelFree = model?.isFree ?: false
         )
     }
