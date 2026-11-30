@@ -233,8 +233,8 @@ fun SettingsScreen(onProviders: () -> Unit, onMemory: () -> Unit) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Auto-check for updates")
                             Text(
-                                "Checks GitHub for a newer version and offers to " +
-                                    "download and install it.",
+                                "Checks for newer published numeric releases, not preview builds. " +
+                                    "Installation requires confirmation and a matching signing key.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

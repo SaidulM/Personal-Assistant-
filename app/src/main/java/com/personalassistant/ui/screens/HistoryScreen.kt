@@ -143,7 +143,7 @@ fun HistoryScreen(onOpenChat: () -> Unit) {
         AlertDialog(
             onDismissRequest = { toDelete = null },
             title = { Text("Delete this chat?") },
-            text = { Text("\"${session.title}\" and its memory will be permanently deleted.") },
+            text = { Text("\"${session.title}\" and its chat-specific memory will be deleted. The global summary may still contain details from this chat; edit or clear it in Memory.") },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.deleteSession(session.id)

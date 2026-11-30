@@ -14,8 +14,8 @@ android {
         // Android 11 (API 30) and above only.
         minSdk = 30
         targetSdk = 34
-        versionCode = 6
-        versionName = "2.4.0"
+        versionCode = 7
+        versionName = "2.4.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

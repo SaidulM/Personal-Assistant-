@@ -17,17 +17,18 @@ class FallbackRunner {
         for ((providerIndex, provider) in providers.withIndex()) {
             val keys = keysFor(provider)
             if (keys.isEmpty()) continue
-            if (providerIndex > 0) onPromote(provider)
             val offset = startAt(provider).coerceAtLeast(0) % keys.size
             repeat(3) { n ->
                 val index = (offset + n) % keys.size
                 try {
-                    return attempt(provider, keys[index])
+                    val result = attempt(provider, keys[index])
+                    if (providerIndex > 0) onPromote(provider)
+                    return result
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: ProviderException) {
                     // Never replay if any part of the answer reached the user.
-                    if (e.partialResponse) throw e
+                    if (e.partialResponse || !e.retryable) throw e
                     last = e
                     onKeyFailure(provider, (index + 1) % keys.size)
                 }

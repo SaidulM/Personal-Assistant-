@@ -63,5 +63,6 @@ data class ApiErrorDetail(val message: String? = null, val type: String? = null)
 class ProviderException(
     message: String,
     val statusCode: Int? = null,
-    val partialResponse: Boolean = false
+    val partialResponse: Boolean = false,
+    val retryable: Boolean = true
 ) : Exception(message)

@@ -4,6 +4,7 @@ import com.personalassistant.data.agent.FallbackRunner
 import com.personalassistant.data.agent.langChainStream
 import com.personalassistant.data.db.AppDatabase
 import com.personalassistant.data.db.ChatSessionEntity
+import com.personalassistant.data.db.ChatStore
 import com.personalassistant.data.db.MessageEntity
 import com.personalassistant.data.memory.MemoryManager
 import com.personalassistant.data.prefs.AppPreferences
@@ -40,6 +41,7 @@ class ChatRepository(
     // Serialize background summary writes to avoid overlapping refreshes.
     private val memoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val summaryMutex = Mutex()
+    private val chatStore = ChatStore(db)
 
     // -----------------------------------------------------------------------
     // Sessions / history
@@ -62,10 +64,7 @@ class ChatRepository(
     }
 
     suspend fun deleteSession(sessionId: Long) {
-        db.messageDao().clearSession(sessionId)
-        db.memoryFactDao().clearSession(sessionId)
-        db.memoryStateDao().clear(sessionId)
-        db.chatSessionDao().delete(sessionId)
+        chatStore.deleteSession(sessionId)
     }
 
     suspend fun renameSession(sessionId: Long, title: String) {
@@ -86,7 +85,7 @@ class ChatRepository(
     suspend fun activeProvider(): Provider {
         val id = prefs.activeProviderId.first()
         val provider = ProviderCatalog.byId(id)
-        return if (provider != null && keyStore.getKeys(provider.id).isNotEmpty()) {
+        return if (provider != null && (!provider.requiresKey || keyStore.getKeys(provider.id).isNotEmpty())) {
             provider
         } else {
             configuredProviders().firstOrNull()
@@ -123,16 +122,9 @@ class ChatRepository(
     ): String {
         val provider = activeProvider()
         val model = activeModel(provider)
-        val keys = keyStore.getKeys(provider.id)
-        if (keys.isEmpty() && provider.requiresKey) {
-            throw ProviderException("No API key saved for ${provider.name}. Add one in the Providers tab.")
-        }
-
         // 1) Persist the user's message (original language).
-        db.messageDao().insert(
-            MessageEntity(sessionId = sessionId, role = "user", content = text)
-        )
-        db.chatSessionDao().touch(sessionId)
+        val userMessageId = chatStore.appendIfSessionExists(MessageEntity(sessionId = sessionId, role = "user", content = text))
+            ?: throw ProviderException("This chat no longer exists. Open another chat and try again.")
 
         // Auto-title the session from the first message.
         val session = db.chatSessionDao().get(sessionId)
@@ -169,11 +161,12 @@ class ChatRepository(
         var usedProvider = provider
         var usedModel = model
         val order = (listOf(provider.id) + prefs.fallbackOrder.first()).distinct()
-        val englishReply = FallbackRunner().run(
+        val streamed = StringBuilder()
+        val englishReply = try { FallbackRunner().run(
             providers = order,
             keysFor = { id ->
                 val candidate = ProviderCatalog.byId(id)
-                if (candidate == null) emptyList() else keyStore.getKeys(id)
+                if (candidate == null) emptyList() else if (!candidate.requiresKey) listOf("") else keyStore.getKeys(id)
             },
             onPromote = { id -> prefs.setActiveProvider(id) },
             startAt = { id -> prefs.fallbackKeyOffset(id) },
@@ -194,13 +187,22 @@ class ChatRepository(
             }
             val candidateModel = activeModel(candidate)
             val reply = try {
-                streamWithKeyRotation(candidate, candidateModel.id, listOf(key), requestMessages, temperature, onToken)
+                streamWithKeyRotation(candidate, candidateModel.id, listOf(key), requestMessages, temperature) { token ->
+                    streamed.append(token)
+                    onToken(token)
+                }
             } catch (e: ProviderException) {
-                throw ProviderException("${candidate.name} / ${candidateModel.id}: ${e.message}", e.statusCode, e.partialResponse)
+                throw ProviderException("${candidate.name} / ${candidateModel.id}: ${e.message}", e.statusCode, e.partialResponse, e.retryable)
             }
             usedProvider = candidate
             usedModel = candidateModel
             reply
+        } } catch (e: ProviderException) {
+            if (e.partialResponse && streamed.isNotEmpty()) {
+                chatStore.appendIfSessionExists(MessageEntity(sessionId = sessionId, role = "assistant",
+                    content = streamed.toString() + "\n\n[Response interrupted or incomplete.]"), userMessageId)
+            }
+            throw e
         }
 
         // 5) Translate the reply back for display (bn).
@@ -211,10 +213,9 @@ class ChatRepository(
         }
 
         // 6) Persist the assistant reply (display language).
-        db.messageDao().insert(
-            MessageEntity(sessionId = sessionId, role = "assistant", content = displayReply)
-        )
-        db.chatSessionDao().touch(sessionId)
+        if (chatStore.appendIfSessionExists(MessageEntity(sessionId = sessionId, role = "assistant", content = displayReply), userMessageId) == null) {
+            throw ProviderException("This chat was cleared or deleted before the reply finished.", partialResponse = true)
+        }
 
         // Return the visible answer without waiting for summary API calls.
         // If the process stops, the untouched history can be summarized later.
@@ -274,8 +275,9 @@ class ChatRepository(
                 return received.toString()
             } catch (e: ProviderException) {
                 if (received.isNotEmpty()) throw ProviderException(
-                    "The response was interrupted. Try again; no automatic retry was made after text appeared.",
-                    e.statusCode, partialResponse = true)
+                    "${e.message} No automatic retry was made after text appeared.",
+                    e.statusCode, partialResponse = true, retryable = false)
+                if (!e.retryable) throw e
                 if (e.statusCode in listOf(400, 405, 501)) {
                     try {
                         val plain = client.chat(provider, modelId, key, messages, temperature)
@@ -321,7 +323,6 @@ class ChatRepository(
     }
 
     suspend fun clearChat(sessionId: Long) {
-        db.messageDao().clearSession(sessionId)
-        db.memoryStateDao().clear(sessionId)
+        chatStore.clearChat(sessionId)
     }
 }

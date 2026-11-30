@@ -57,6 +57,18 @@ class FallbackRunnerTest {
         }
         assertEquals("success", result)
         assertEquals(listOf("a", "a", "a", "b", "b", "b", "c"), calls)
-        assertEquals(listOf("b", "c"), promoted)
+        assertEquals(listOf("c"), promoted)
+    }
+
+    @Test fun nonRetryableErrorDoesNotFailOver() = runTest {
+        var attempts = 0
+        try {
+            FallbackRunner().run(listOf("a", "b"), { listOf("key") }, {}) { _, _ ->
+                attempts++
+                throw ProviderException("filtered", retryable = false)
+            }
+            fail("expected error")
+        } catch (e: ProviderException) { assertFalse(e.retryable) }
+        assertEquals(1, attempts)
     }
 }

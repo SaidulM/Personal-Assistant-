@@ -52,6 +52,7 @@ class VoiceHelper(private val context: Context) {
             override fun onReadyForSpeech(params: Bundle?) = Unit
             override fun onBeginningOfSpeech() = Unit
             override fun onRmsChanged(rmsdB: Float) {
+                if (recognizer !== rec) return
                 // Map roughly -2..10 dB to 0..1.
                 val level = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
                 onLevel?.invoke(level)
@@ -59,9 +60,10 @@ class VoiceHelper(private val context: Context) {
             override fun onBufferReceived(buffer: ByteArray?) = Unit
             override fun onEndOfSpeech() = Unit
             override fun onError(error: Int) {
+                if (recognizer !== rec) return
                 onError(
                     when (error) {
-                        SpeechRecognizer.ERROR_NO_MATCH -> "Didn't catch that. Try again."
+                        SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Didn't catch that. Try again."
                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission is needed."
                         SpeechRecognizer.ERROR_NETWORK -> "Network error while transcribing."
                         SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Network timeout while transcribing."
@@ -70,12 +72,14 @@ class VoiceHelper(private val context: Context) {
                 )
             }
             override fun onResults(results: Bundle?) {
+                if (recognizer !== rec) return
                 val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 val text = matches?.firstOrNull()?.trim().orEmpty()
                 if (text.isNotEmpty()) onResult(text)
                 else onError("Didn't catch that. Try again.")
             }
             override fun onPartialResults(partialResults: Bundle?) {
+                if (recognizer !== rec) return
                 val matches = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 matches?.firstOrNull()?.let { onPartial?.invoke(it) }
             }
@@ -89,11 +93,12 @@ class VoiceHelper(private val context: Context) {
     }
 
     fun stop() {
+        val previous = recognizer
+        recognizer = null
         try {
-            recognizer?.cancel()
-            recognizer?.destroy()
+            previous?.cancel()
+            previous?.destroy()
         } catch (_: Exception) {
         }
-        recognizer = null
     }
 }

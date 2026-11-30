@@ -131,7 +131,10 @@ class LiveVoiceViewModel(
                 languageTag = lang,
                 onResult = { text -> if (!cont.isCompleted) cont.resume(text) {} },
                 onError = { message ->
-                    if (!message.startsWith("Didn't catch")) _state.value = _state.value.copy(error = message)
+                    if (!message.startsWith("Didn't catch")) {
+                        running = false
+                        _state.value = _state.value.copy(error = message)
+                    }
                     if (!cont.isCompleted) cont.resume(null) {}
                 },
                 onPartial = { partial -> _state.value = _state.value.copy(userSubtitle = partial) },

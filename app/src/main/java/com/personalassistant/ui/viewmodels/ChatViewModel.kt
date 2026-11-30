@@ -49,6 +49,7 @@ class ChatViewModel(
     val state: StateFlow<ChatUiState> = _state
 
     private var sendJob: Job? = null
+    private var sendGeneration = 0L
     private var wakeJob: Job? = null
     private var chatVisible = false
     private var wakeEnabled = false
@@ -151,6 +152,7 @@ class ChatViewModel(
     // -----------------------------------------------------------------------
 
     fun newChat() {
+        cancelReplyForSessionChange()
         viewModelScope.launch {
             val id = repository.createSession()
             prefs.setActiveSession(id)
@@ -159,12 +161,14 @@ class ChatViewModel(
     }
 
     fun openSession(id: Long) {
+        if (id != _state.value.activeSessionId) cancelReplyForSessionChange()
         viewModelScope.launch {
             prefs.setActiveSession(id)
         }
     }
 
     fun deleteSession(id: Long) {
+        if (id == _state.value.activeSessionId) cancelReplyForSessionChange()
         viewModelScope.launch {
             repository.deleteSession(id)
             if (_state.value.activeSessionId == id) {
@@ -173,6 +177,15 @@ class ChatViewModel(
                 prefs.setActiveSession(next)
             }
         }
+    }
+
+    private fun cancelReplyForSessionChange() {
+        sendGeneration++
+        sendJob?.cancel()
+        sendJob = null
+        speaker.stop()
+        _state.value = _state.value.copy(streamingText = "", isLoading = false, error = null)
+        updateWakeListening()
     }
 
     fun renameSession(id: Long, title: String) {
@@ -190,15 +203,17 @@ class ChatViewModel(
         if (sessionId == 0L) return
 
         sendJob?.cancel()
+        val generation = ++sendGeneration
         sendJob = viewModelScope.launch {
             _state.value = _state.value.copy(isLoading = true, error = null, streamingText = "")
             updateWakeListening()
             try {
                 val reply = repository.sendUserMessage(sessionId, trimmed, thinking) { chunk ->
-                    _state.value = _state.value.copy(
+                    if (generation == sendGeneration) _state.value = _state.value.copy(
                         streamingText = _state.value.streamingText + chunk
                     )
                 }
+                if (generation != sendGeneration) return@launch
                 _state.value = _state.value.copy(streamingText = "")
                 if (prefs.ttsEnabled.first()) {
                     kotlinx.coroutines.withTimeoutOrNull(60000) {
@@ -211,15 +226,17 @@ class ChatViewModel(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: ProviderException) {
-                _state.value = _state.value.copy(error = e.message, streamingText = "")
+                if (generation == sendGeneration) _state.value = _state.value.copy(error = e.message, streamingText = "")
             } catch (e: Exception) {
-                _state.value = _state.value.copy(
+                if (generation == sendGeneration) _state.value = _state.value.copy(
                     error = "Something went wrong. Check your connection and try again.",
                     streamingText = ""
                 )
             } finally {
-                _state.value = _state.value.copy(isLoading = false)
-                updateWakeListening()
+                if (generation == sendGeneration) {
+                    _state.value = _state.value.copy(isLoading = false)
+                    updateWakeListening()
+                }
             }
         }
     }
@@ -229,8 +246,9 @@ class ChatViewModel(
     }
 
     fun clearCurrentChat() {
+        val id = _state.value.activeSessionId
+        cancelReplyForSessionChange()
         viewModelScope.launch {
-            val id = _state.value.activeSessionId
             if (id != 0L) repository.clearChat(id)
             speaker.stop()
         }

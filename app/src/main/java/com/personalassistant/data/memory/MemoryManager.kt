@@ -1,5 +1,6 @@
 package com.personalassistant.data.memory
 
+import androidx.room.withTransaction
 import com.personalassistant.data.api.ChatMessageDto
 import com.personalassistant.data.agent.HistoryRetriever
 import com.personalassistant.data.agent.SessionSnapshotMemory
@@ -8,6 +9,7 @@ import dev.langchain4j.rag.query.Query
 import dev.langchain4j.model.input.PromptTemplate
 import com.personalassistant.data.db.AppDatabase
 import com.personalassistant.data.db.MemoryStateEntity
+import com.personalassistant.data.db.invalidateMemoryState
 import com.personalassistant.data.prefs.AppPreferences
 import kotlinx.coroutines.flow.first
 import dev.langchain4j.data.message.SystemMessage
@@ -105,7 +107,7 @@ class MemoryManager(
         val total = db.messageDao().countForSession(sessionId)
         val initialState = db.memoryStateDao().get(sessionId)
         val state = initialState ?: MemoryStateEntity(sessionId = sessionId)
-        val already = state.summarizedCount
+        val already = state.summarizedCount.coerceAtLeast(0)
 
         // Keep the last [bufferSize] messages verbatim; summarize the rest in chunks.
         val foldCount = total - bufferSize
@@ -142,10 +144,12 @@ class MemoryManager(
         )
 
         // Do not overwrite a user's edit or resurrect a deleted chat.
-        if (db.chatSessionDao().get(sessionId) == null) return
-        val latest = db.memoryStateDao().get(sessionId)
-        if (latest != initialState) return
-        db.memoryStateDao().save(state.copy(summary = merged, summarizedCount = target))
+        db.withTransaction {
+            if (db.chatSessionDao().get(sessionId) == null) return@withTransaction
+            if (db.memoryStateDao().get(sessionId) != initialState) return@withTransaction
+            if (db.messageDao().forSessionOnce(sessionId).take(target) != all.take(target)) return@withTransaction
+            db.memoryStateDao().save(state.copy(summary = merged, summarizedCount = target))
+        }
     }
 
     /**
@@ -154,8 +158,9 @@ class MemoryManager(
      */
     suspend fun refreshGlobalSummary(summarize: suspend (String) -> String) {
         val sessions = db.chatSessionDao().allOnce()
+        val states = sessions.associate { it.id to db.memoryStateDao().get(it.id) }
         val parts = sessions.mapNotNull { session ->
-            val state = db.memoryStateDao().get(session.id)
+            val state = states[session.id]
             if (!state?.summary.isNullOrBlank()) {
                 "Chat \"${session.title}\":\n${state.summary}"
             } else null
@@ -178,23 +183,28 @@ class MemoryManager(
             """.trimIndent()
         )
         // Respect edits made while the remote model was summarizing.
-        if (db.memoryStateDao().get(GLOBAL_SESSION) != current) return
-        db.memoryStateDao().save(
-            MemoryStateEntity(
-                sessionId = GLOBAL_SESSION,
-                summary = merged,
+        db.withTransaction {
+            if (db.memoryStateDao().get(GLOBAL_SESSION) != current) return@withTransaction
+            if (db.chatSessionDao().allOnce().map { it.id }.toSet() != sessions.map { it.id }.toSet()) return@withTransaction
+            if (states.any { (id, state) -> db.memoryStateDao().get(id) != state }) return@withTransaction
+            db.memoryStateDao().save(MemoryStateEntity(
+                sessionId = GLOBAL_SESSION, summary = merged,
                 summarizedCount = current?.summarizedCount ?: 0
-            )
-        )
+            ))
+        }
     }
 
     suspend fun clearSessionMemory(sessionId: Long) {
-        db.memoryFactDao().clearSession(sessionId)
-        db.memoryStateDao().clear(sessionId)
+        db.withTransaction {
+            db.memoryFactDao().clearSession(sessionId)
+            invalidateMemoryState(db, sessionId)
+        }
     }
 
     suspend fun clearGlobalMemory() {
-        db.memoryFactDao().clearGlobal()
-        db.memoryStateDao().clear(GLOBAL_SESSION)
+        db.withTransaction {
+            db.memoryFactDao().clearGlobal()
+            invalidateMemoryState(db, GLOBAL_SESSION)
+        }
     }
 }

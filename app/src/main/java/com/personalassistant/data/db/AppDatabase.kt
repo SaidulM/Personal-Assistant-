@@ -85,7 +85,10 @@ interface MessageDao {
     suspend fun allOnce(): List<MessageEntity>
 
     @Insert
-    suspend fun insert(message: MessageEntity)
+    suspend fun insert(message: MessageEntity): Long
+
+    @Query("SELECT EXISTS(SELECT 1 FROM messages WHERE id = :id AND sessionId = :sessionId AND role = 'user')")
+    suspend fun containsUserMessage(sessionId: Long, id: Long): Boolean
 
     @Query("DELETE FROM messages WHERE sessionId = :sessionId")
     suspend fun clearSession(sessionId: Long)

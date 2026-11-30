@@ -69,4 +69,39 @@ class ProviderClientTest {
         } finally { server.shutdown() }
     }
 
+
+    @Test fun truncatedStreamIsNotSuccessful() = runTest {
+        val server = MockWebServer(); server.start()
+        try {
+            server.enqueue(MockResponse().setBody("data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n"))
+            val chunks = mutableListOf<String>()
+            try {
+                ProviderClient().streamChat(provider(server.url("/v1").toString()), "model", "key",
+                    listOf(ChatMessageDto("user", "hi")), 0.7).collect { chunks.add(it) }
+                fail("expected interruption")
+            } catch (e: ProviderException) { assertTrue(e.partialResponse) }
+            assertEquals(listOf("partial"), chunks)
+        } finally { server.shutdown() }
+    }
+
+    @Test fun finishReasonCanTerminateWithoutDone() = runTest {
+        val server = MockWebServer(); server.start()
+        try {
+            server.enqueue(MockResponse().setBody("data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\n"))
+            assertEquals(listOf("ok"), ProviderClient().streamChat(provider(server.url("/v1").toString()), "model", "key",
+                listOf(ChatMessageDto("user", "hi")), 0.7).toList())
+        } finally { server.shutdown() }
+    }
+
+    @Test fun outputLimitIsReportedAsIncompleteWithoutRetry() = runTest {
+        val server = MockWebServer(); server.start()
+        try {
+            server.enqueue(MockResponse().setBody("data: {\"choices\":[{\"delta\":{\"content\":\"cut\"},\"finish_reason\":\"length\"}]}\n\n"))
+            try {
+                ProviderClient().streamChat(provider(server.url("/v1").toString()), "model", "key",
+                    listOf(ChatMessageDto("user", "hi")), 0.7).toList()
+                fail("expected incomplete reply")
+            } catch (e: ProviderException) { assertTrue(e.partialResponse); assertFalse(e.retryable) }
+        } finally { server.shutdown() }
+    }
 }

@@ -261,22 +261,33 @@ class ProviderClient {
                     }
                     val reader = BufferedReader(InputStreamReader(body.byteStream(), Charsets.UTF_8))
                     var line: String?
+                    var receivedText = false
+                    var completed = false
                     while (reader.readLine().also { line = it } != null) {
                         val l = line!!.trim()
                         if (!l.startsWith("data:")) continue
                         val data = l.removePrefix("data:").trim()
-                        if (data == "[DONE]") break
+                        if (data == "[DONE]") { completed = true; break }
                         val event = try { gson.fromJson(data, JsonObject::class.java) } catch (_: Exception) { null }
                         if (event?.has("error") == true || event?.get("type")?.asString == "error") {
                             throw ProviderException("The provider returned a streaming error. Check the model and account access.")
                         }
+                        if (provider.authStyle == AuthStyle.ANTHROPIC && event?.get("type")?.asString == "message_stop") completed = true
+                        val choice = event?.get("choices")?.takeIf { it.isJsonArray }?.asJsonArray?.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject
+                        val finishReason = choice?.get("finish_reason")?.takeIf { !it.isJsonNull }?.asString
+                        if (finishReason != null) completed = true
                         val chunk = if (provider.authStyle == AuthStyle.ANTHROPIC) {
                             parseAnthropicChunk(data)
                         } else {
                             parseOpenAiChunk(data)
                         }
-                        if (chunk.isNotEmpty()) send(chunk)
+                        if (chunk.isNotEmpty()) { receivedText = true; send(chunk) }
+                        val anthropicStop = if (provider.authStyle == AuthStyle.ANTHROPIC && event?.get("type")?.asString == "message_delta")
+                            event.getAsJsonObject("delta")?.get("stop_reason")?.takeIf { !it.isJsonNull }?.asString else null
+                        if (finishReason == "length" || anthropicStop == "max_tokens") throw ProviderException("The provider reached its output limit; the reply is incomplete.", partialResponse = receivedText, retryable = false)
+                        if (finishReason == "content_filter") throw ProviderException("The provider filtered this response.", partialResponse = receivedText, retryable = false)
                     }
+                    if (receivedText && !completed) throw ProviderException("The response was interrupted before completion.", partialResponse = true)
                 }
                 close()
             } catch (e: CancellationException) {
