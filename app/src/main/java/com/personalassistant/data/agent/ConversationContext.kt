@@ -9,6 +9,7 @@ import dev.langchain4j.memory.ChatMemory
 import dev.langchain4j.rag.content.Content
 import dev.langchain4j.rag.content.retriever.ContentRetriever
 import dev.langchain4j.rag.query.Query
+import java.text.Normalizer
 
 /** Request-scoped LangChain4j memory. Room remains the authoritative full archive. */
 class SessionSnapshotMemory(private val sessionId: Long) : ChatMemory {
@@ -25,10 +26,12 @@ class SessionSnapshotMemory(private val sessionId: Long) : ChatMemory {
 /** Local lexical retriever, scoped to the active session; no embeddings/network needed. */
 class HistoryRetriever(private val history: List<MessageEntity>) : ContentRetriever {
     override fun retrieve(query: Query): List<Content> {
-        val terms = query.text().lowercase().split(Regex("[^\\p{L}\\p{N}]+"))
-            .filter { it.length >= 3 }.distinct().take(32)
+        fun normalize(text: String) = Normalizer.normalize(text, Normalizer.Form.NFC).lowercase()
+        // Bengali and other scripts use combining marks; dropping them breaks matching.
+        val terms = normalize(query.text()).split(Regex("[^\\p{L}\\p{M}\\p{N}]+"))
+            .filter { it.length >= 2 }.distinct().take(32)
         return history.mapIndexed { index, message ->
-            val normalized = message.content.lowercase()
+            val normalized = normalize(message.content)
             Triple(index, message, terms.count { normalized.contains(it) })
         }.filter { it.third > 0 }
             .sortedWith(compareByDescending<Triple<Int, MessageEntity, Int>> { it.third }.thenByDescending { it.first })

@@ -16,9 +16,10 @@ pricing and free-tier quotas change: check the provider before use.
   infer billing status or entitlement from all providers. Explicit selection overrides Auto.
   Catalogued free/paid labels are estimates, not a billing guarantee. Discovered model
   pricing is unknown. Provider APIs and model identifiers can change.
-- History and editable per-chat/global summaries use Room. Each completed turn can trigger
-  summary calls to the selected model, which may add cost and consume rate limits. All
-  messages remain in the local archive even when summarization fails. The request
+- History and editable per-chat/global summaries use Room. One chat-summary request is made
+  for each batch of six new messages (and one further global-summary request when needed).
+  At most one batch is processed per completed turn, limiting bursts after downtime. These
+  calls still consume quota and may cost money. Full messages remain in the local archive. The request
   uses LangChain4j ChatMemory, ContentRetriever, PromptTemplate and a streaming model
   adapter; the archive and lexical retriever remain local. Summarization runs in the
   background, and is retried on a later message if interrupted.
@@ -88,8 +89,7 @@ is triggered by the Search chip or, if auto-search is enabled, a small set of ph
 such as "search" or "খুঁজে"; this is a heuristic, not an autonomous browser agent.
 Full pages are not read and snippets can be incorrect or adversarial. Attachments and
 chat history are not sent to the search engines. The user can disable auto-search in
-Settings. Screen vision, cross-app automation, background overlay service, automatic
-credential handling and OAuth connectors are not implemented.
+Settings. Screen vision, cross-app automation, screen-control tools, automatic credential handling and OAuth connectors are not implemented.
 
 
 
@@ -100,7 +100,8 @@ failure is shown instead of silently presenting a stale catalog. A listing is no
 a guarantee of chat access or pricing. The chat composer can attach UTF-8 text
 files up to 64 KB; their contents are saved in chat history and sent to the chosen
 AI provider. Images, PDFs and other binary files are not supported. Think is a
-prompt requesting a more careful response, not a provider-specific reasoning mode.
+two-pass draft and review using the selected model, not a guaranteed native reasoning mode;
+it makes at least one extra API request and can increase cost and latency.
 Search supplies public snippets to the model when enabled; no search key is required. Wake-word
 recognition works only in the foreground chat screen with mic permission and an
 available Android speech service; Bengali recognition depends on the device.
@@ -111,11 +112,17 @@ Opening the live voice screen starts listening after Android grants microphone p
 The conversation alternates listening, an AI request and device text-to-speech, then listens
 again. Four pitch/speed presets change the selected device TTS voice; they are not bundled
 human voices. A preview button is available. Long replies are queued in chunks. "Interrupt
-and speak" is a manual interruption, not automatic full-duplex barge-in. Back/minimize
-shows a control bubble only inside this app; leaving or backgrounding it stops the microphone.
-The bubble is not an overlay over other apps. Voice availability, language support and
-network use depend on the Android speech services. Auto-search phrases or the Search chip
-may send voice transcripts to public search engines as described above.
+and speak" is a manual interruption, not automatic full-duplex barge-in.
+
+The optional "Enable background bubble" starts a microphone foreground service while the app
+is visible. Android microphone, notification (Android 13+) and display-over-other-apps
+permissions must be granted. A persistent notification and draggable bubble provide pause,
+resume and stop. The microphone can continue when leaving the app; stop it from either control.
+If the foreground service stops or the process is killed, listening stops rather than restarting
+silently. Device speech services may reject background recognition or require connectivity;
+physical-device testing is essential. The bubble does not read or control other apps.
+Voice availability, language support and network use depend on Android speech services.
+Auto-search phrases or the Search chip may send voice transcripts to public search engines.
 
 
 Curated model IDs include entries checked against the community models.dev metadata at

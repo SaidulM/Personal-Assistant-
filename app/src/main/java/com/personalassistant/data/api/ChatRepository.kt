@@ -1,6 +1,7 @@
 package com.personalassistant.data.api
 
 import com.personalassistant.data.agent.FallbackRunner
+import com.personalassistant.data.agent.ThinkingMode
 import com.personalassistant.data.agent.langChainStream
 import com.personalassistant.data.db.AppDatabase
 import com.personalassistant.data.db.ChatSessionEntity
@@ -208,7 +209,13 @@ class ChatRepository(
             val candidateModel = candidate.modelById(resolvedModelId)
                 ?: ModelInfo(resolvedModelId, resolvedModelId, isFree = AutoModelResolver.isKnownFree(candidate, resolvedModelId))
             val reply = try {
-                streamWithKeyRotation(candidate, candidateModel.id, listOf(key), requestMessages, temperature) { token ->
+                val finalMessages = ThinkingMode.prepare(requestMessages, thinking) { planning ->
+                    try { client.chat(candidate, candidateModel.id, key, planning, temperature) }
+                    catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+                    catch (error: ProviderException) { throw error }
+                    catch (_: Exception) { throw ProviderException("Thinking request failed. Check your connection.") }
+                }
+                streamWithKeyRotation(candidate, candidateModel.id, listOf(key), finalMessages, temperature) { token ->
                     streamed.append(token)
                     onToken(token)
                 }

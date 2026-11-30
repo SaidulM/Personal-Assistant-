@@ -111,7 +111,7 @@ fun MemoryScreen() {
                             "uses this to remember you across conversations."
                     } else {
                         "Memory for \"$chatTitle\" (${state.messageCount} messages). " +
-                            "Full messages are saved locally. AI summary: ${state.summarizedCount} of ${state.messageCount} messages processed; summaries may omit details."
+                            "Full messages are saved locally. AI summary: ${state.summarizedCount} of ${state.messageCount} messages processed in batches of six; summaries may omit details."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -213,7 +213,7 @@ fun MemoryScreen() {
                             steps = 47
                         )
                         Text(
-                            "Recent messages are included alongside the summary. If summarization fails, unsummarized history remains and may use more tokens.",
+                            "Recent messages and relevant older excerpts are included alongside the summary. The full archive is saved locally but is not all sent on every request.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

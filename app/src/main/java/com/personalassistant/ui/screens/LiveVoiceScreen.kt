@@ -2,6 +2,10 @@ package com.personalassistant.ui.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.platform.LocalContext
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -36,6 +40,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -71,6 +77,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.personalassistant.PersonalAssistantApp
 import com.personalassistant.ui.viewmodels.LiveState
+import com.personalassistant.ui.voice.BackgroundVoice
 import com.personalassistant.ui.viewmodels.LiveVoiceViewModel
 import kotlinx.coroutines.launch
 import kotlin.math.PI
@@ -87,18 +94,20 @@ import kotlin.math.sin
 @Composable
 fun LiveVoiceScreen(onBack: () -> Unit, onMinimize: () -> Unit, autoStart: Boolean = true) {
     val app = remember { PersonalAssistantApp.instance() }
-    val viewModel: LiveVoiceViewModel = viewModel(
-        factory = LiveVoiceViewModel.factory(
-            app.container.repository,
-            app.container.prefs,
-            app.container.voice,
-            app.container.speaker
-        )
-    )
+    val viewModel = app.container.liveVoice
     val state by viewModel.state.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val backgroundEnabled by BackgroundVoice.enabled.collectAsState()
+    val backgroundError by BackgroundVoice.error.collectAsState()
+    var confirmBackground by remember { mutableStateOf(false) }
+    val overlaySettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        scope.launch { snackbar.showSnackbar(if (Settings.canDrawOverlays(context)) "Overlay enabled. Tap Enable background bubble again." else "Display over other apps was not enabled.") }
+    }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        scope.launch { snackbar.showSnackbar(if (granted) "Notifications enabled. Tap Enable background bubble again." else "Notifications are required for background voice.") }
+    }
     var minimizing by remember { mutableStateOf(false) }
     fun minimize() { minimizing = true; onMinimize() }
     BackHandler { minimize() }
@@ -122,9 +131,24 @@ fun LiveVoiceScreen(onBack: () -> Unit, onMinimize: () -> Unit, autoStart: Boole
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) viewModel.stop() }
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP && !BackgroundVoice.enabled.value) viewModel.stop() }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer); if (!minimizing) viewModel.stop() }
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer); if (!minimizing && !BackgroundVoice.enabled.value) viewModel.stop() }
+    }
+
+    LaunchedEffect(backgroundError) { backgroundError?.let { snackbar.showSnackbar(it) } }
+    if (confirmBackground) {
+        AlertDialog(onDismissRequest = { confirmBackground = false }, title = { Text("Enable background voice?") },
+            text = { Text("The microphone may continue listening after you leave the app. A visible system notification and a bubble over other apps provide Pause and Stop controls. This does not read or control the screen. Android permissions are required.") },
+            confirmButton = { TextButton(onClick = {
+                confirmBackground = false
+                when {
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED -> micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                    Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED -> notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    !Settings.canDrawOverlays(context) -> try { overlaySettings.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))) } catch (_: Exception) { scope.launch { snackbar.showSnackbar("Open Android settings and allow display over other apps.") } }
+                    else -> if (!BackgroundVoice.start(context)) scope.launch { snackbar.showSnackbar("Could not start background voice.") }
+                }
+            }) { Text("Continue") } }, dismissButton = { TextButton(onClick = { confirmBackground = false }) { Text("Cancel") } })
     }
 
     LaunchedEffect(state.error) {
@@ -142,6 +166,7 @@ fun LiveVoiceScreen(onBack: () -> Unit, onMinimize: () -> Unit, autoStart: Boole
                 actions = { IconButton(onClick = { minimize() }) { Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Minimize live voice", tint = Color.White) } },
                 navigationIcon = {
                     IconButton(onClick = {
+                        BackgroundVoice.stop(context)
                         viewModel.stop()
                         onBack()
                     }) {
@@ -217,6 +242,9 @@ fun LiveVoiceScreen(onBack: () -> Unit, onMinimize: () -> Unit, autoStart: Boole
                     }
                 }
                 Spacer(Modifier.height(8.dp))
+                TextButton(onClick = { if (backgroundEnabled) BackgroundVoice.stop(context) else confirmBackground = true }) {
+                    Text(if (backgroundEnabled) "Stop background bubble" else "Enable background bubble", color = Color.White)
+                }
                 if (state.liveState == LiveState.Speaking || state.liveState == LiveState.Thinking) {
                     Button(onClick = viewModel::interruptAndListen) { Text("Interrupt and speak") }
                 }

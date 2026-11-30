@@ -14,6 +14,7 @@ import com.personalassistant.data.search.PublicWebSearch
 import com.personalassistant.data.update.UpdateChecker
 import com.personalassistant.ui.voice.Speaker
 import com.personalassistant.ui.voice.VoiceHelper
+import com.personalassistant.ui.viewmodels.LiveVoiceViewModel
 
 /**
  * Manual dependency container (no DI framework needed at this size).
@@ -51,4 +52,6 @@ class AppContainer(context: Context) {
     val repository = ChatRepository(client, keyStore, prefs, db, memory, translator, publicSearch)
     val voice = VoiceHelper(context)
     val speaker = Speaker(context)
+    // The foreground service and UI share one conversation while the service is alive.
+    val liveVoice = LiveVoiceViewModel(repository, prefs, voice, speaker)
 }

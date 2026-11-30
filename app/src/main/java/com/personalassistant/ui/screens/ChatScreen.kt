@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.GraphicEq
@@ -106,6 +107,7 @@ fun ChatScreen(
     onGoToProviders: () -> Unit,
     onGoToHistory: () -> Unit,
     onGoToLive: () -> Unit,
+    onOpenMenu: () -> Unit,
     liveVoiceActive: Boolean = false
 ) {
     val app = remember { PersonalAssistantApp.instance() }
@@ -193,36 +195,11 @@ fun ChatScreen(
     }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(state.agentName, style = MaterialTheme.typography.titleMedium)
-                        if (state.hasProvider) {
-                            Text(
-                                "${state.providerName} · ${state.modelName}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                },
-                actions = {
-                    IconButton(onClick = onGoToHistory) {
-                        Icon(Icons.Default.History, contentDescription = "Chat history")
-                    }
-                    if (state.hasProvider) {
-                        IconButton(onClick = { viewModel.newChat() }) {
-                            Icon(Icons.Default.Add, contentDescription = "New chat")
-                        }
-                    }
-                }
-            )
-        },
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
+                    IconButton(onClick = onOpenMenu) { Icon(Icons.Default.Menu, contentDescription = "Open menu") }
                     TextButton(onClick = { showModelMenu = true }, enabled = state.hasProvider, modifier = Modifier.weight(1f)) {
                         Text(if (state.hasProvider) "${state.providerName} · ${state.modelName}" else "Select model", maxLines = 1)
                         Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Change model")
@@ -230,6 +207,7 @@ fun ChatScreen(
                     FilterChip(selected = thinking, onClick = { thinking = !thinking }, label = { Text("Think") }, leadingIcon = { Icon(Icons.Default.Psychology, null, Modifier.size(18.dp)) })
                     FilterChip(selected = searchWeb, onClick = { searchWeb = !searchWeb }, label = { Text("Search") }, leadingIcon = { Icon(Icons.Default.Search, null, Modifier.size(18.dp)) })
                 }
+                if (thinking) Text("Think uses an extra draft request before the final answer and may increase cost and latency.", modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelSmall)
                 Text("Search requests may send your question to public search engines; results go to the AI. Configure auto-search in Settings.", modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelSmall)
                 if (attachment != null) {
                     Row(modifier = Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {

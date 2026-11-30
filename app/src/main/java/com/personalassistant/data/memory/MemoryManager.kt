@@ -79,10 +79,10 @@ class MemoryManager(
         // The original history remains in Room. Retrieve a few relevant older
         // excerpts in addition to the summary, without sending the entire archive.
         val all = db.messageDao().forSessionOnce(sessionId)
-        val cutoff = (sessionState?.summarizedCount ?: 0).coerceIn(0, all.size)
         val recentStart = (all.size - prefs.bufferSize.first()).coerceAtLeast(0)
-        // Keep recent turns even after summarizing; unsummarized history is never discarded.
-        val contextStart = minOf(cutoff, recentStart)
+        // The full archive stays in Room; bounded recent history and retrieval keep
+        // unsummarized backlog from inflating every provider request.
+        val contextStart = recentStart
         val query = all.lastOrNull { it.role == "user" }?.content.orEmpty()
         val relevant = if (query.isNotBlank()) HistoryRetriever(all.take(contextStart)).retrieve(Query.from(query)) else emptyList()
         val enhancedSystem = buildString {
@@ -114,23 +114,17 @@ class MemoryManager(
         val state = initialState ?: MemoryStateEntity(sessionId = sessionId)
         val all = db.messageDao().forSessionOnce(sessionId)
         val already = state.summarizedCount.coerceIn(0, all.size)
-        val target = all.size
-        if (already >= target) return
-
-        // Summarize each new batch promptly. Full messages remain in Room.
-        // One request per chunk; if any request fails the old summary is retained.
-        var merged = state.summary
-        all.drop(already).chunked(CHUNK_SIZE).forEach { chunk ->
-            val transcript = chunk.joinToString("\n") { "${it.role}: ${it.content}" }
-            val prompt = PromptTemplate.from(
-                "Update this chat memory with the new conversation. Preserve important names, facts, " +
-                    "preferences, decisions and unresolved tasks. Do not invent facts. " +
-                    "Return a concise summary in the user's language.\n\nPrevious memory:\n{{previous}}\n\nNew conversation:\n{{transcript}}"
-            ).apply(mapOf("previous" to merged.ifBlank { "(none)" }, "transcript" to transcript)).text()
-            val updated = summarize(prompt).trim()
-            if (updated.isBlank()) throw IllegalStateException("Summary was empty")
-            merged = updated
-        }
+        // At most one summary call per six new messages; no burst after a long offline period.
+        if (all.size - already < CHUNK_SIZE) return
+        val target = already + CHUNK_SIZE
+        val transcript = all.subList(already, target).joinToString("\n") { "${it.role}: ${it.content}" }
+        val prompt = PromptTemplate.from(
+            "Update this chat memory with the new conversation. Preserve important names, facts, " +
+                "preferences, decisions and unresolved tasks. Do not invent facts. " +
+                "Return a concise summary in the user's language.\n\nPrevious memory:\n{{previous}}\n\nNew conversation:\n{{transcript}}"
+        ).apply(mapOf("previous" to state.summary.ifBlank { "(none)" }, "transcript" to transcript)).text()
+        val merged = summarize(prompt).trim()
+        if (merged.isBlank()) throw IllegalStateException("Summary was empty")
 
         // Do not overwrite a user's edit or resurrect a deleted chat.
         db.withTransaction {

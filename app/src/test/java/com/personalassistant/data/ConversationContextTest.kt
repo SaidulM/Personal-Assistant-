@@ -28,4 +28,11 @@ class ConversationContextTest {
         assertTrue(results.first().textSegment().text().contains("number 6"))
         assertTrue(HistoryRetriever(history).retrieve(Query.from("doesnotexist")).isEmpty())
     }
+
+    @Test fun bengaliCombiningMarksAreRetainedForRetrieval() {
+        val history = listOf(MessageEntity(sessionId = 4, role = "user", content = "আমি মিষ্টি রসগোল্লা পছন্দ করি"))
+        val matches = HistoryRetriever(history).retrieve(Query.from("মিষ্টি পছন্দ"))
+        assertEquals(1, matches.size)
+        assertTrue(matches.first().textSegment().text().contains("রসগোল্লা"))
+    }
 }

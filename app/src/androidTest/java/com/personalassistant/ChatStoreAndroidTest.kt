@@ -89,7 +89,7 @@ class ChatStoreAndroidTest {
         } finally { db.close() }
     }
 
-    @Test fun firstTurnGetsSummaryAndRecentMessagesStayInContext() = runBlocking {
+    @Test fun batchSummaryWaitsForSixMessagesAndRecentMessagesStayInContext() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
         try {
@@ -97,12 +97,34 @@ class ChatStoreAndroidTest {
             db.messageDao().insert(MessageEntity(sessionId = id, role = "user", content = "My name is Rina"))
             db.messageDao().insert(MessageEntity(sessionId = id, role = "assistant", content = "Hello Rina"))
             val memory = MemoryManager(db, AppPreferences(context))
-            memory.maybeSummarizeSession(id) { "Name: Rina" }
+            var calls = 0
+            memory.maybeSummarizeSession(id) { calls++; "Name: Rina" }
+            assertEquals(0, calls)
+            repeat(4) { db.messageDao().insert(MessageEntity(sessionId = id, role = "user", content = "extra $it")) }
+            memory.maybeSummarizeSession(id) { calls++; "Name: Rina" }
+            assertEquals(1, calls)
             assertEquals("Name: Rina", db.memoryStateDao().get(id)?.summary)
-            assertEquals(2, db.memoryStateDao().get(id)?.summarizedCount)
+            assertEquals(6, db.memoryStateDao().get(id)?.summarizedCount)
             assertTrue(memory.buildMessages(id).first().content.contains("Never claim to have performed"))
             assertTrue(memory.buildMessages(id).any { it.content == "My name is Rina" })
             assertTrue(memory.buildMessages(id).any { it.content == "Hello Rina" })
+        } finally { db.close() }
+    }
+
+    @Test fun longBacklogUsesOneSummaryCallPerBatch() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        try {
+            val id = db.chatSessionDao().insert(ChatSessionEntity())
+            repeat(50) { db.messageDao().insert(MessageEntity(sessionId = id, role = "user", content = "message $it")) }
+            val memory = MemoryManager(db, AppPreferences(context))
+            var calls = 0
+            memory.maybeSummarizeSession(id) { calls++; "Summary" }
+            assertEquals(1, calls)
+            assertEquals(6, db.memoryStateDao().get(id)?.summarizedCount)
+            assertEquals(50, db.messageDao().countForSession(id))
+            assertTrue(memory.buildMessages(id).size <= 14)
+            assertEquals("message 49", memory.buildMessages(id).last().content)
         } finally { db.close() }
     }
 }
