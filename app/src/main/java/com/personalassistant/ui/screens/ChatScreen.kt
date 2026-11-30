@@ -207,6 +207,7 @@ fun ChatScreen(
                     FilterChip(selected = thinking, onClick = { thinking = !thinking }, label = { Text("Think") }, leadingIcon = { Icon(Icons.Default.Psychology, null, Modifier.size(18.dp)) })
                     FilterChip(selected = searchWeb, onClick = { searchWeb = !searchWeb }, label = { Text("Search") }, leadingIcon = { Icon(Icons.Default.Search, null, Modifier.size(18.dp)) })
                 }
+                if (state.isLoading) TextButton(onClick = viewModel::interruptReply) { Text("Stop response / speech") }
                 if (thinking) Text("Think uses an extra draft request before the final answer and may increase cost and latency.", modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelSmall)
                 Text("Search requests may send your question to public search engines; results go to the AI. Configure auto-search in Settings.", modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelSmall)
                 if (attachment != null) {

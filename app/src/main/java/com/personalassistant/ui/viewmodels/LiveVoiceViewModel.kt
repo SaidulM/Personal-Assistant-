@@ -7,6 +7,7 @@ import com.personalassistant.data.api.ChatRepository
 import com.personalassistant.data.api.ProviderException
 import com.personalassistant.data.prefs.AppPreferences
 import com.personalassistant.data.prefs.SecureKeyStore
+import com.personalassistant.data.speech.OfflineBanglaTranscriber
 import com.personalassistant.ui.voice.VoiceCapture
 import com.personalassistant.ui.voice.GroqTranscriber
 import com.personalassistant.ui.voice.Speaker
@@ -46,7 +47,8 @@ class LiveVoiceViewModel(
     private val speaker: Speaker,
     private val keyStore: SecureKeyStore,
     private val capture: VoiceCapture,
-    private val transcriber: GroqTranscriber
+    private val transcriber: GroqTranscriber,
+    private val offlineBangla: OfflineBanglaTranscriber
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(LiveVoiceUiState())
@@ -95,7 +97,15 @@ class LiveVoiceViewModel(
             // 1) Record and transcribe independently of the text model.
             _state.value = _state.value.copy(liveState = LiveState.Listening, micLevel = 0f)
             val heard = try {
-                if (prefs.liveTranscriber.first() == "groq") {
+                val selectedTranscriber = prefs.liveTranscriber.first()
+                if (selectedTranscriber == "offline_bn") {
+                    if (!offlineBangla.isReady()) throw IllegalStateException("Download the free Bengali speech model from Speech settings first.")
+                    val audio = capture.capture { level -> _state.value = _state.value.copy(micLevel = level) }
+                    if (audio == null) null else {
+                        _state.value = _state.value.copy(liveState = LiveState.Transcribing, micLevel = 0f)
+                        offlineBangla.transcribe(audio)
+                    }
+                } else if (selectedTranscriber == "groq") {
                     val key = keyStore.getKeys("groq").firstOrNull()
                         ?: throw IllegalStateException("Save a Groq API key in Providers, or choose Android speech in Settings.")
                     val audio = capture.capture { level -> _state.value = _state.value.copy(micLevel = level) }
@@ -232,11 +242,12 @@ class LiveVoiceViewModel(
             speaker: Speaker,
             keyStore: SecureKeyStore,
             capture: VoiceCapture,
-            transcriber: GroqTranscriber
+            transcriber: GroqTranscriber,
+            offlineBangla: OfflineBanglaTranscriber
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                return LiveVoiceViewModel(repository, prefs, voice, speaker, keyStore, capture, transcriber) as T
+                return LiveVoiceViewModel(repository, prefs, voice, speaker, keyStore, capture, transcriber, offlineBangla) as T
             }
         }
     }

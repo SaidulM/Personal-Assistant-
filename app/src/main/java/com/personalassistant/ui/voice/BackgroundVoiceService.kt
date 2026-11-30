@@ -77,6 +77,7 @@ class BackgroundVoiceService : Service() {
     private var root: View? = null
     private var statusLabel: TextView? = null
     private var toggleLabel: TextView? = null
+    private var interruptLabel: TextView? = null
     private var observing = false
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -113,6 +114,7 @@ class BackgroundVoiceService : Service() {
                     live.state.collect { state ->
                         statusLabel?.text = state.error?.let { "Voice paused: $it" } ?: "Voice: ${state.liveState.name.lowercase()}"
                         toggleLabel?.text = if (state.liveState == LiveState.Idle) "Resume" else "Pause"
+                        interruptLabel?.visibility = if (state.liveState in listOf(LiveState.Speaking, LiveState.Thinking, LiveState.Transcribing)) View.VISIBLE else View.GONE
                     }
                 }
             }
@@ -185,6 +187,8 @@ class BackgroundVoiceService : Service() {
         toggleLabel = label("Pause") { if (live.state.value.liveState == LiveState.Idle) live.start() else live.stop() }
         controls.addView(statusLabel)
         controls.addView(toggleLabel)
+        interruptLabel = label("Interrupt and speak") { live.interruptAndListen(); controls.visibility = View.GONE }.apply { visibility = View.GONE }
+        controls.addView(interruptLabel)
         controls.addView(label("Open app") {
             try { startActivity(Intent(this, MainActivity::class.java).putExtra("open_live_voice", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)) }
             catch (_: Exception) { Toast.makeText(this, "Open the app from the notification.", Toast.LENGTH_SHORT).show() }

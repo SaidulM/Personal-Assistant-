@@ -38,6 +38,9 @@ jobs:
       - name: Generate Gradle wrapper
         run: gradle wrapper --gradle-version 8.7
 
+      - name: Download verified offline speech engine
+        run: bash scripts/fetch-sherpa.sh
+
       - name: Build debug APK
         run: |
           set -o pipefail
@@ -81,6 +84,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Generate Gradle wrapper
         run: gradle wrapper --gradle-version 8.7
+      - name: Download verified offline speech engine
+        run: bash scripts/fetch-sherpa.sh
+      - name: Prepare verified Bengali model and audio fixture
+        run: bash scripts/prepare-bangla-test.sh
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -93,7 +100,16 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: |
+            ./gradlew assembleDebug --stacktrace
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb shell mkdir -p /data/local/tmp/pa-bn-model
+            adb push /tmp/sherpa-onnx-streaming-zipformer-bn-vosk-2026-02-09/encoder.onnx /tmp/sherpa-onnx-streaming-zipformer-bn-vosk-2026-02-09/decoder.onnx /tmp/sherpa-onnx-streaming-zipformer-bn-vosk-2026-02-09/joiner.onnx /tmp/sherpa-onnx-streaming-zipformer-bn-vosk-2026-02-09/tokens.txt /data/local/tmp/pa-bn-model/
+            adb push /tmp/bn-test.wav /data/local/tmp/pa-bn.wav
+            adb shell run-as com.personalassistant.debug mkdir -p no_backup/speech/bn-2026-02-09
+            for f in encoder.onnx decoder.onnx joiner.onnx tokens.txt; do adb shell run-as com.personalassistant.debug cp /data/local/tmp/pa-bn-model/$f no_backup/speech/bn-2026-02-09/$f; done
+            adb shell run-as com.personalassistant.debug cp /data/local/tmp/pa-bn.wav files/bn-test.wav
             ./gradlew connectedDebugAndroidTest --stacktrace > /tmp/android-test.log 2>&1 || { tail -120 /tmp/android-test.log; exit 1; }
+            python3 -c "import glob,xml.etree.ElementTree as E; cases=[c for p in glob.glob('app/build/outputs/androidTest-results/connected/**/*.xml',recursive=True) for c in E.parse(p).getroot().iter('testcase') if c.get('name')=='bundledFixtureTranscribesLocallyWithoutAnApiKey']; assert cases and all(c.find('skipped') is None and c.find('failure') is None and c.find('error') is None for c in cases), 'Real Bengali model test missing or skipped'"
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell am start -n com.personalassistant.debug/com.personalassistant.MainActivity > /tmp/app-launch.log 2>&1
             sleep 10

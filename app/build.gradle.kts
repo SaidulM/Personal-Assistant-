@@ -14,8 +14,8 @@ android {
         // Android 11 (API 30) and above only.
         minSdk = 30
         targetSdk = 34
-        versionCode = 12
-        versionName = "2.9.0"
+        versionCode = 13
+        versionName = "3.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -94,6 +94,9 @@ dependencies {
     implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
     implementation("com.google.code.gson:gson:2.11.0")
     implementation("org.jsoup:jsoup:1.18.3")
+    // Official release, fetched and SHA-256 verified by scripts/fetch-sherpa.sh.
+    implementation(files("libs/sherpa-onnx-2.0.3.aar"))
+    implementation("org.apache.commons:commons-compress:1.26.2")
 
     // Encrypted storage for API keys (AES-256-GCM via Android Keystore).
     implementation("androidx.security:security-crypto:1.1.0")

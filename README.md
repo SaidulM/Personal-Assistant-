@@ -170,3 +170,24 @@ Navigation pages have an on-screen Back button in the bottom bar; Android Back r
 the previous page. Live Voice Back minimizes it; Stop explicitly ends background listening.
 This is turn-taking, not real-time full-duplex barge-in. Image vision and screen/device control
 are not implemented. Never claim those actions were performed.
+
+## Free Bengali live speech (v3.0)
+
+In Live Voice → Speech settings, select “Free Bengali offline” and confirm the one-time
+~84 MiB download. The pinned Apache-2.0 Alpha Cephei Bengali Zipformer2 model and
+sherpa-onnx run on the phone; audio is not sent to a transcription provider and no STT API key
+is needed. Downloads consume mobile data and storage; inference consumes device resources.
+The Bengali model will not accurately transcribe other languages. Local speech is not the
+AI text model: answering still requires a configured free-tier/paid provider or a separately
+running local model. No provider quota, free availability or TTS language support is guaranteed.
+
+Speech is still turn-taking with a microphone and simple silence detection. Use “Interrupt and
+speak” while the assistant is thinking/speaking (also in the expanded bubble) to stop the reply
+and begin listening. Text chat has “Stop response / speech”. This is a manual button, not
+automatic echo-safe full-duplex interruption. Short and quiet speech or noisy environments may
+reduce recognition quality. Interrupted partial streamed replies are marked in chat history.
+
+The build requires `bash scripts/fetch-sherpa.sh` before Gradle. The script fetches the official
+2.0.3 AAR and verifies SHA-256; the binary is ignored by Git. The speech model is downloaded
+only with user consent, SHA-256 verified, stored in no-backup app-private storage, and removed
+when the app is uninstalled. Licenses: sherpa-onnx and the model Apache-2.0.

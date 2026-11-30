@@ -93,6 +93,11 @@ fun SettingsScreen(onProviders: () -> Unit, onMemory: () -> Unit, voiceBusy: Boo
     val autoSearch by app.container.prefs.autoSearch.collectAsState(initial = true)
     val liveTranscriber by app.container.prefs.liveTranscriber.collectAsState(initial = "android")
     var confirmGroqAudio by remember { mutableStateOf(false) }
+    var confirmOfflineDownload by remember { mutableStateOf(false) }
+    var offlineInstalled by remember { mutableStateOf(app.container.banglaModel.isReady()) }
+    val downloadFlow = remember { kotlinx.coroutines.flow.MutableStateFlow(-1) }
+    val downloadProgress by downloadFlow.collectAsState()
+    var downloadError by remember { mutableStateOf("") }
     val autoMemorySummary by app.container.prefs.autoMemorySummary.collectAsState(initial = false)
     val voiceScope = androidx.compose.runtime.rememberCoroutineScope()
     var voiceStatus by remember { mutableStateOf("") }
@@ -103,6 +108,27 @@ fun SettingsScreen(onProviders: () -> Unit, onMemory: () -> Unit, voiceBusy: Boo
     val context = LocalContext.current
     val wakePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         viewModel.setWakeWordEnabled(granted)
+    }
+
+    if (confirmOfflineDownload) {
+        AlertDialog(onDismissRequest = { confirmOfflineDownload = false },
+            title = { Text("Download free Bengali speech model?") },
+            text = { Text("Downloads approximately 84 MiB from GitHub once and uses about 100 MiB of storage. Bengali speech recognition then runs on this phone without an API key or audio upload. The AI reply still needs a separate text model; speech accuracy and speed depend on the phone.") },
+            confirmButton = { TextButton(onClick = {
+                confirmOfflineDownload = false
+                downloadError = ""
+                voiceScope.launch {
+                    downloadFlow.value = 0
+                    try {
+                        app.container.banglaModel.install { downloadFlow.value = it }
+                        offlineInstalled = app.container.banglaModel.isReady()
+                        app.container.prefs.setSttLanguage("bn-IN")
+                        app.container.prefs.setLiveTranscriber("offline_bn")
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (e: Exception) { downloadError = e.message ?: "Model download failed. Check internet and storage." }
+                    finally { downloadFlow.value = -1 }
+                }
+            }) { Text("Download") } }, dismissButton = { TextButton(onClick = { confirmOfflineDownload = false }) { Text("Cancel") } })
     }
 
     if (confirmGroqAudio) {
@@ -277,7 +303,16 @@ fun SettingsScreen(onProviders: () -> Unit, onMemory: () -> Unit, voiceBusy: Boo
 
                     Spacer(Modifier.height(8.dp))
                     Text("Live voice transcription", style = MaterialTheme.typography.labelLarge)
-                    Text("Speech-to-text is separate from the text model. Android mode depends on the phone's speech service; Groq mode sends recorded audio to Groq and requires a saved Groq key. The chat mic uses Android speech recognition.", style = MaterialTheme.typography.bodySmall)
+                    Text("Free Bengali offline mode runs on this phone. AI replies still need a separate text model. The chat mic uses Android speech recognition.", style = MaterialTheme.typography.bodySmall)
+                    LanguageRow(label = if (offlineInstalled) "Free Bengali offline · installed" else "Free Bengali offline · download needed", selected = liveTranscriber == "offline_bn", onClick = {
+                        if (downloadProgress < 0) {
+                            if (offlineInstalled) voiceScope.launch { app.container.prefs.setSttLanguage("bn-IN"); app.container.prefs.setLiveTranscriber("offline_bn") }
+                            else confirmOfflineDownload = true
+                        }
+                    })
+                    if (downloadProgress >= 0) Text("Downloading / installing model: $downloadProgress%. Stay on this screen.", style = MaterialTheme.typography.bodySmall)
+                    if (downloadError.isNotBlank()) Text(downloadError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    Text("Android mode depends on the phone's speech service; Groq mode sends audio to Groq and needs a saved key.", style = MaterialTheme.typography.bodySmall)
                     LanguageRow(label = "Android speech service", selected = liveTranscriber == "android", onClick = { voiceScope.launch { app.container.prefs.setLiveTranscriber("android") } })
                     LanguageRow(label = "Groq Whisper (audio upload)", selected = liveTranscriber == "groq", onClick = { if (liveTranscriber != "groq") confirmGroqAudio = true })
                     Spacer(Modifier.height(8.dp))

@@ -6,6 +6,8 @@ import com.personalassistant.data.api.ChatRepository
 import com.personalassistant.data.api.ProviderClient
 import com.personalassistant.data.db.AppDatabase
 import com.personalassistant.data.memory.MemoryManager
+import com.personalassistant.data.speech.BanglaModelInstaller
+import com.personalassistant.data.speech.OfflineBanglaTranscriber
 import com.personalassistant.data.prefs.AppPreferences
 import com.personalassistant.data.prefs.SecureKeyStore
 import com.personalassistant.data.translate.Translator
@@ -55,5 +57,7 @@ class AppContainer(context: Context) {
     val voice = VoiceHelper(context)
     val speaker = Speaker(context)
     // The foreground service and UI share one conversation while the service is alive.
-    val liveVoice = LiveVoiceViewModel(repository, prefs, voice, speaker, keyStore, VoiceCapture(), GroqTranscriber())
+    val banglaModel = BanglaModelInstaller(context)
+    val offlineBangla = OfflineBanglaTranscriber(banglaModel)
+    val liveVoice = LiveVoiceViewModel(repository, prefs, voice, speaker, keyStore, VoiceCapture(), GroqTranscriber(), offlineBangla)
 }

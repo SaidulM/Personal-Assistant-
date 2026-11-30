@@ -233,7 +233,13 @@ class ChatRepository(
             usedProvider = candidate
             usedModel = candidateModel
             reply
-        } } catch (e: ProviderException) {
+        } } catch (cancel: kotlinx.coroutines.CancellationException) {
+            if (streamed.isNotEmpty()) kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                chatStore.appendIfSessionExists(MessageEntity(sessionId = sessionId, role = "assistant",
+                    content = streamed.toString() + "\n\n[Stopped by user; response incomplete.]"), userMessageId)
+            }
+            throw cancel
+        } catch (e: ProviderException) {
             if (e.partialResponse && streamed.isNotEmpty()) {
                 chatStore.appendIfSessionExists(MessageEntity(sessionId = sessionId, role = "assistant",
                     content = streamed.toString() + "\n\n[Response interrupted or incomplete.]"), userMessageId)

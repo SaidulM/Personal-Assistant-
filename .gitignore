@@ -10,3 +10,6 @@ captures/
 .cxx/
 *.apk
 *.aab
+
+# Downloaded and checksum-verified build dependency (never commit binaries)
+/app/libs/

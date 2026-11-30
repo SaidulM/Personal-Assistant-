@@ -123,6 +123,9 @@ fun AppNav(openLiveEvent: Int = 0) {
                                 Text("Live voice · ${when (liveState.liveState) { LiveState.Idle -> "paused"; LiveState.Listening -> "listening"; LiveState.Transcribing -> "transcribing"; LiveState.Thinking -> "thinking"; LiveState.Speaking -> "speaking" }}", style = MaterialTheme.typography.labelLarge)
                                 Text("Only while this app is open", style = MaterialTheme.typography.bodySmall)
                                 if (!liveState.error.isNullOrBlank()) Text(liveState.error.orEmpty(), style = MaterialTheme.typography.bodySmall)
+                                if (liveState.liveState in listOf(LiveState.Speaking, LiveState.Thinking, LiveState.Transcribing)) {
+                                    TextButton(onClick = { live.interruptAndListen(); bubbleExpanded = false }) { Text("Interrupt and speak") }
+                                }
                                 Row {
                                     TextButton(onClick = { restoring = true; minimized = false; navigate("live") }) { Text("Open") }
                                     if (liveState.liveState == LiveState.Idle) TextButton(onClick = { restoring = false; minimized = false; navigate("live") }) { Text("Resume") }

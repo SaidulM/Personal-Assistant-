@@ -194,6 +194,9 @@ class ChatViewModel(
         updateWakeListening()
     }
 
+    /** Stop the current response or speech before sending the next message. */
+    fun interruptReply() { cancelReplyForSessionChange() }
+
     fun renameSession(id: Long, title: String) {
         viewModelScope.launch { repository.renameSession(id, title) }
     }
