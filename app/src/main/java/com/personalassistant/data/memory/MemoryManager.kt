@@ -3,6 +3,7 @@ package com.personalassistant.data.memory
 import androidx.room.withTransaction
 import com.personalassistant.data.api.ChatMessageDto
 import com.personalassistant.data.agent.HistoryRetriever
+import com.personalassistant.data.agent.TextBudget
 import com.personalassistant.data.agent.SessionSnapshotMemory
 import com.personalassistant.data.agent.toLangChainMessage
 import dev.langchain4j.rag.query.Query
@@ -98,7 +99,7 @@ class MemoryManager(
         recent.forEachIndexed { index, message ->
             // Preserve the current user request in full; cap older large attachments.
             val bounded = if (index == recent.lastIndex || message.content.length <= 4000) message
-                else message.copy(content = message.content.take(2500) + "\n[Earlier message truncated for context; full text remains in history.]\n" + message.content.takeLast(1500))
+                else message.copy(content = TextBudget.clipMiddle(message.content, 2500, 1500, "\n[Earlier message truncated for context; full text remains in history.]\n"))
             snapshot.add(bounded.toLangChainMessage())
         }
         return snapshot.messages().map { message ->
@@ -125,7 +126,7 @@ class MemoryManager(
         val target = already + CHUNK_SIZE
         val transcript = all.subList(already, target).joinToString("\n") { message ->
             val content = if (message.content.length <= 3000) message.content else
-                message.content.take(1800) + "\n[Message truncated for summary; full text remains in history.]\n" + message.content.takeLast(1200)
+                TextBudget.clipMiddle(message.content, 1800, 1200, "\n[Message truncated for summary; full text remains in history.]\n")
             "${message.role}: $content"
         }
         val prompt = PromptTemplate.from(

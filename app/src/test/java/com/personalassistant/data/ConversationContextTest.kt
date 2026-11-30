@@ -1,6 +1,7 @@
 package com.personalassistant.data
 
 import com.personalassistant.data.agent.HistoryRetriever
+import com.personalassistant.data.agent.TextBudget
 import com.personalassistant.data.agent.SessionSnapshotMemory
 import com.personalassistant.data.db.MessageEntity
 import dev.langchain4j.data.message.SystemMessage
@@ -42,5 +43,16 @@ class ConversationContextTest {
         assertEquals(1, matches.size)
         assertTrue(matches.first().textSegment().text().contains("বিশেষতথ্য"))
         assertTrue(matches.first().textSegment().text().length <= 620)
+    }
+
+    @Test fun truncationDoesNotLeaveBrokenEmojiSurrogates() {
+        val input = "1234😀" + "x".repeat(20) + "😀end"
+        val clipped = TextBudget.clipMiddle(input, 5, 4, "...")
+        assertFalse(clipped.anyIndexedBadSurrogate())
+        assertFalse(TextBudget.window(input, 5, 7).anyIndexedBadSurrogate())
+    }
+    private fun String.anyIndexedBadSurrogate(): Boolean = indices.any { i ->
+        (Character.isHighSurrogate(this[i]) && (i == lastIndex || !Character.isLowSurrogate(this[i + 1]))) ||
+        (Character.isLowSurrogate(this[i]) && (i == 0 || !Character.isHighSurrogate(this[i - 1])))
     }
 }

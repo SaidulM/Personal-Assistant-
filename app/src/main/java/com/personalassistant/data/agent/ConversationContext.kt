@@ -40,8 +40,7 @@ class HistoryRetriever(private val history: List<MessageEntity>) : ContentRetrie
                 val normalized = normalize(msg.content)
                 val match = terms.sortedByDescending { it.length }.map { normalized.indexOf(it) }.firstOrNull { it >= 0 } ?: 0
                 val start = (match - 150).coerceIn(0, msg.content.length)
-                val end = (start + 600).coerceAtMost(msg.content.length)
-                val excerpt = (if (start > 0) "…" else "") + msg.content.substring(start, end) + (if (end < msg.content.length) "…" else "")
+                val excerpt = TextBudget.window(msg.content, start, 600)
                 Content.from("${msg.role}: $excerpt")
             }
     }
