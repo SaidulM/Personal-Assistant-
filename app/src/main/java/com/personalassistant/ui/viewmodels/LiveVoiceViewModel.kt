@@ -113,7 +113,10 @@ class LiveVoiceViewModel(
 
             // 3) Speak and show the final translated reply, if any.
             _state.value = _state.value.copy(liveState = LiveState.Speaking, aiSubtitle = reply)
-            speakAndWait(reply)
+            if (!speakAndWait(reply)) {
+                _state.value = _state.value.copy(error = "Text-to-speech failed or timed out. Check your device's speech settings.")
+                break
+            }
             if (!running) break
         }
         running = false
@@ -146,25 +149,26 @@ class LiveVoiceViewModel(
         }
     }
 
-    private suspend fun speakAndWait(text: String) {
+    private suspend fun speakAndWait(text: String): Boolean {
         val chatLang = prefs.chatLanguage.first()
-        kotlinx.coroutines.suspendCancellableCoroutine<Unit> { cont ->
-            speaker.setLanguage(
-                if (chatLang == "bn" || text.any { it in '\u0980'..'\u09FF' }) Locale("bn", "IN") else Locale.getDefault()
-            )
-            speaker.speak(
-                text,
-                onStart = {
-                    // Animate bars while speaking.
-                    _state.value = _state.value.copy(micLevel = 0.7f)
-                },
-                onDone = {
-                    _state.value = _state.value.copy(micLevel = 0f)
-                    if (!cont.isCompleted) cont.resume(Unit) {}
-                }
-            )
-            cont.invokeOnCancellation { speaker.stop() }
+        val completed = kotlinx.coroutines.withTimeoutOrNull(60000) {
+            kotlinx.coroutines.suspendCancellableCoroutine<Boolean> { cont ->
+                speaker.setLanguage(
+                    if (chatLang == "bn" || text.any { it in '\u0980'..'\u09FF' }) Locale("bn", "IN") else Locale.getDefault()
+                )
+                speaker.speak(
+                    text,
+                    onStart = { if (cont.isActive) _state.value = _state.value.copy(micLevel = 0.7f) },
+                    onDone = {
+                        _state.value = _state.value.copy(micLevel = 0f)
+                        if (cont.isActive) cont.resume(true) {}
+                    },
+                    onError = { if (cont.isActive) cont.resume(false) {} }
+                )
+                cont.invokeOnCancellation { speaker.stop() }
+            }
         }
+        return completed == true
     }
 
     fun clearError() {

@@ -309,15 +309,20 @@ class ChatViewModel(
         if (wakeJob?.isActive == true) return
         wakeJob = viewModelScope.launch {
             while (true) {
-                val heard = listenOnce()
-                val suffix = heard?.let { WakePhrase.extract(it, _state.value.agentName) }
-                if (suffix != null) {
-                    _state.value = _state.value.copy(wakeWordActive = true)
-                    val query = suffix.ifBlank { listenOnce().orEmpty() }
-                    _state.value = _state.value.copy(wakeWordActive = false)
-                    if (query.isNotBlank()) send(query)
+                try {
+                    val heard = listenOnce()
+                    val suffix = heard?.let { WakePhrase.extract(it, _state.value.agentName) }
+                    if (suffix != null) {
+                        _state.value = _state.value.copy(wakeWordActive = true)
+                        val query = suffix.ifBlank { listenOnce().orEmpty() }
+                        _state.value = _state.value.copy(wakeWordActive = false)
+                        if (query.isNotBlank()) send(query)
+                    }
+                    delay(400)
+                } catch (e: WakeRecognitionException) {
+                    _state.value = _state.value.copy(wakeWordActive = false, isWakeListening = false, error = e.message)
+                    break
                 }
-                delay(400)
             }
         }
     }
@@ -328,7 +333,9 @@ class ChatViewModel(
         _state.value = _state.value.copy(wakeWordActive = false)
     }
 
-    /** One recognition pass; returns the transcript or null on error/silence. */
+    private class WakeRecognitionException(message: String) : Exception(message)
+
+    /** One recognition pass; silence retries, service failures stop the loop. */
     private suspend fun listenOnce(): String? {
         val lang = try {
             prefs.sttLanguage.first()
@@ -339,7 +346,12 @@ class ChatViewModel(
             voice.startListening(
                 languageTag = lang,
                 onResult = { text -> if (!cont.isCompleted) cont.resume(text) {} },
-                onError = { if (!cont.isCompleted) cont.resume(null) {} }
+                onError = { message ->
+                    if (cont.isActive) {
+                        if (message.startsWith("Didn't catch")) cont.resume(null) {}
+                        else cont.resumeWith(Result.failure(WakeRecognitionException(message)))
+                    }
+                }
             )
             cont.invokeOnCancellation { voice.stop() }
         }

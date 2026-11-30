@@ -31,10 +31,11 @@ class Speaker(context: Context) {
     fun speak(
         text: String,
         onStart: (() -> Unit)? = null,
-        onDone: (() -> Unit)? = null
+        onDone: (() -> Unit)? = null,
+        onError: (() -> Unit)? = null
     ) {
         if (!ready) {
-            onDone?.invoke()
+            if (onError != null) onError() else onDone?.invoke()
             return
         }
         // Strip markdown-ish characters so TTS sounds natural.
@@ -42,9 +43,11 @@ class Speaker(context: Context) {
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String?) { onStart?.invoke() }
             override fun onDone(id: String?) { onDone?.invoke() }
-            override fun onError(id: String?) { onDone?.invoke() }
+            override fun onError(id: String?) { if (onError != null) onError() else onDone?.invoke() }
         })
-        if (tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "assistant") != TextToSpeech.SUCCESS) onDone?.invoke()
+        if (tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "assistant") != TextToSpeech.SUCCESS) {
+            if (onError != null) onError() else onDone?.invoke()
+        }
     }
 
     fun stop() {
