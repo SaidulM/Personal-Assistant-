@@ -104,4 +104,18 @@ class ProviderClientTest {
             } catch (e: ProviderException) { assertTrue(e.partialResponse); assertFalse(e.retryable) }
         } finally { server.shutdown() }
     }
+
+    @Test fun newerReasoningModelsOmitUnsupportedTemperature() = runTest {
+        val server = MockWebServer(); server.start()
+        try {
+            server.enqueue(MockResponse().setBody("data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n"))
+            val p = provider(server.url("/v1").toString()).copy(id = "openai")
+            ProviderClient().streamChat(p, "gpt-6.2-astra", "key", listOf(ChatMessageDto("user", "hi")), 0.7).toList()
+            assertFalse(server.takeRequest().body.readUtf8().contains("temperature"))
+            server.enqueue(MockResponse().setBody("data: {\"type\":\"content_block_delta\",\"delta\":{\"text\":\"ok\"}}\n\ndata: {\"type\":\"message_stop\"}\n\n"))
+            val anthropic = p.copy(id = "anthropic", authStyle = AuthStyle.ANTHROPIC)
+            ProviderClient().streamChat(anthropic, "claude-opus-5-5", "key", listOf(ChatMessageDto("user", "hi")), 0.7).toList()
+            assertFalse(server.takeRequest().body.readUtf8().contains("temperature"))
+        } finally { server.shutdown() }
+    }
 }

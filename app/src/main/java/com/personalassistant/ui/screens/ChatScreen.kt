@@ -569,7 +569,7 @@ fun PriceBadge(isFree: Boolean) {
         enabled = false,
         label = {
             Text(
-                if (isFree) "FREE" else "PAID",
+                if (isFree) "FREE TIER*" else "PAID*",
                 style = MaterialTheme.typography.labelSmall,
                 color = if (isFree) GreenFree else AmberPaid
             )

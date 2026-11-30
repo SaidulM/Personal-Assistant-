@@ -130,7 +130,10 @@ class ProviderViewModel(
         viewModelScope.launch {
             val result = client.discoverModelIds(current.provider, key)
             result.onSuccess { ids ->
-                if (ids.isNotEmpty()) prefs.setDiscoveredAutoModel(providerId, AutoModelResolver.resolve(current.provider, ids, prefs.paidAutoEnabled(providerId)))
+                if (ids.isNotEmpty()) {
+                    val paid = prefs.paidAutoEnabled(providerId)
+                    prefs.setDiscoveredAutoModel(providerId, AutoModelResolver.resolve(current.provider, ids, paid), paid)
+                }
                 update(providerId) { it.copy(liveModelIds = ids, isFetchingModels = false, hasFetchedModels = true, modelError = null) }
             }.onFailure { error ->
                 update(providerId) { it.copy(liveModelIds = emptyList(), isFetchingModels = false, hasFetchedModels = false, modelError = error.message ?: "Model discovery failed.") }
@@ -172,7 +175,7 @@ class ProviderViewModel(
             prefs.setPaidAutoEnabled(providerId, enabled)
             val current = _states.value.firstOrNull { it.provider.id == providerId }
             if (current != null && current.liveModelIds.isNotEmpty()) {
-                prefs.setDiscoveredAutoModel(providerId, AutoModelResolver.resolve(current.provider, current.liveModelIds, enabled))
+                prefs.setDiscoveredAutoModel(providerId, AutoModelResolver.resolve(current.provider, current.liveModelIds, enabled), enabled)
             }
             refreshStates()
         }

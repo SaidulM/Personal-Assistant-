@@ -27,9 +27,9 @@ class AutoModelResolverTest {
 
     @Test fun paidAutoRequiresExplicitOptInAndUsesAvailableCuratedBest() {
         val p = ProviderCatalog.byId("gemini")!!
-        val models = listOf("gemini-2.5-pro", "gemini-2.5-flash")
+        val models = listOf("gemini-3.8-flash", "gemini-2.5-pro", "gemini-2.5-flash")
         assertEquals("gemini-2.5-flash", AutoModelResolver.resolve(p, models))
-        assertEquals("gemini-2.5-pro", AutoModelResolver.resolve(p, models, paidOptIn = true))
+        assertEquals("gemini-3.8-flash", AutoModelResolver.resolve(p, models, paidOptIn = true))
     }
     @Test fun paidOnlyProviderIsNotAutoSelectedWithoutConsent() {
         val p = ProviderCatalog.byId("openai")!!

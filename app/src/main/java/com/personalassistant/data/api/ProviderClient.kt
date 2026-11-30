@@ -183,7 +183,7 @@ class ProviderClient {
     ): String {
         val url = provider.baseUrl.trimEnd('/') + "/chat/completions"
         val requestBody = gson.toJson(
-            ChatCompletionRequest(model = model, messages = messages, temperature = temperature)
+            ChatCompletionRequest(model = model, messages = messages, temperature = compatibleTemperature(provider, model, temperature))
         ).toRequestBody(jsonMedia)
 
         val builder = Request.Builder().url(url).post(requestBody)
@@ -214,7 +214,7 @@ class ProviderClient {
                 max_tokens = 2048,
                 messages = convo,
                 system = system,
-                temperature = temperature
+                temperature = compatibleTemperature(provider, model, temperature)
             )
         ).toRequestBody(jsonMedia)
 
@@ -300,6 +300,13 @@ class ProviderClient {
         awaitClose { call.cancel(); readerJob.cancel() }
     }
 
+    /** Some newer reasoning models reject sampling parameters. */
+    private fun compatibleTemperature(provider: Provider, model: String, value: Double): Double? {
+        if (provider.id == "openai" && (model.startsWith("gpt-5") || model.startsWith("gpt-6") || model.startsWith("o1") || model.startsWith("o3") || model.startsWith("o4"))) return null
+        if (provider.id == "anthropic" && Regex("^claude-(opus|sonnet|haiku)-5").containsMatchIn(model)) return null
+        return value
+    }
+
     private fun openAiStreamCall(
         provider: Provider,
         model: String,
@@ -311,7 +318,7 @@ class ProviderClient {
         val requestBody = gson.toJson(
             StreamChatCompletionRequest(
                 model = model, messages = messages,
-                temperature = temperature, stream = true
+                temperature = compatibleTemperature(provider, model, temperature), stream = true
             )
         ).toRequestBody(jsonMedia)
         val builder = Request.Builder().url(url).post(requestBody)
@@ -333,7 +340,7 @@ class ProviderClient {
             AnthropicStreamRequest(
                 model = model, max_tokens = 2048,
                 messages = convo, system = system,
-                temperature = temperature, stream = true
+                temperature = compatibleTemperature(provider, model, temperature), stream = true
             )
         ).toRequestBody(jsonMedia)
         val builder = Request.Builder().url(url).post(requestBody)

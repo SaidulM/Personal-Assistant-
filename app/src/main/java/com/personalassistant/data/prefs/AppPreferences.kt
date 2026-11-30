@@ -116,9 +116,14 @@ class AppPreferences(private val context: Context) {
     suspend fun discoveredAutoModel(providerId: String): String? =
         context.dataStore.data.first()[stringPreferencesKey("auto_model_$providerId")]
 
-    suspend fun setDiscoveredAutoModel(providerId: String, modelId: String?) {
+    suspend fun setDiscoveredAutoModel(providerId: String, modelId: String?, expectedPaidAuto: Boolean? = null) {
         val key = stringPreferencesKey("auto_model_$providerId")
-        context.dataStore.edit { if (modelId == null) it.remove(key) else it[key] = modelId }
+        context.dataStore.edit {
+            val paid = it[booleanPreferencesKey("paid_auto_$providerId")] ?: false
+            if (expectedPaidAuto == null || expectedPaidAuto == paid) {
+                if (modelId == null) it.remove(key) else it[key] = modelId
+            }
+        }
     }
 
     suspend fun setActiveProvider(id: String) {
