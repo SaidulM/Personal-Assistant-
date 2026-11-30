@@ -1,11 +1,15 @@
 package com.personalassistant.ui.navigation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -24,10 +28,12 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun AppNav() {
-    var currentRoute by remember { mutableStateOf("chat") }
+fun AppNav(openLiveEvent: Int = 0) {
+    val routes = remember { mutableStateListOf("chat") }
+    val currentRoute = routes.last()
     var minimized by remember { mutableStateOf(false) }
     var restoring by remember { mutableStateOf(false) }
+    var bubbleExpanded by remember { mutableStateOf(false) }
     val app = remember { PersonalAssistantApp.instance() }
     val live = app.container.liveVoice
     val chat: ChatViewModel = viewModel(factory = ChatViewModel.factory(app.container.repository, app.container.prefs, app.container.voice, app.container.speaker))
@@ -44,8 +50,20 @@ fun AppNav() {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer); if (!BackgroundVoice.enabled.value) live.stop() }
     }
-    fun navigate(route: String) { currentRoute = route; scope.launch { drawer.close() } }
+    fun navigate(route: String) {
+        if (route == "chat") { routes.clear(); routes.add("chat") }
+        else if (routes.last() != route) routes.add(route)
+        scope.launch { drawer.close() }
+    }
+    fun goBack() {
+        if (drawer.isOpen) scope.launch { drawer.close() }
+        else if (routes.size > 1) routes.removeAt(routes.lastIndex)
+    }
+    BackHandler(enabled = drawer.isOpen || (currentRoute != "chat" && currentRoute != "live")) { goBack() }
     fun openMenu() { scope.launch { drawer.open() } }
+    LaunchedEffect(openLiveEvent) {
+        if (openLiveEvent > 0) { restoring = true; minimized = false; navigate("live") }
+    }
 
     ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = currentRoute != "live", drawerContent = {
         ModalDrawerSheet(modifier = Modifier.widthIn(max = 320.dp)) {
@@ -71,7 +89,11 @@ fun AppNav() {
     }) {
         Scaffold(modifier = Modifier.imePadding(), bottomBar = {
             if (currentRoute != "chat" && currentRoute != "live" && !keyboardVisible) {
-                Row { IconButton(onClick = ::openMenu) { Icon(Icons.Default.Menu, contentDescription = "Open menu") } }
+                Row {
+                    IconButton(onClick = ::goBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Go back") }
+                    IconButton(onClick = ::openMenu) { Icon(Icons.Default.Menu, contentDescription = "Open menu") }
+                    TextButton(onClick = ::goBack) { Text("Back") }
+                }
             }
         }) { padding ->
             Box(modifier = Modifier.padding(padding)) {
@@ -88,17 +110,24 @@ fun AppNav() {
                     "settings" -> SettingsScreen(onProviders = { navigate("providers") }, onMemory = { navigate("memory") }, voiceBusy = (minimized || backgroundEnabled) && liveState.liveState != LiveState.Idle)
                 }
                 if (minimized && currentRoute != "live" && !backgroundEnabled) {
-                    Surface(modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = if (keyboardVisible) 0.dp else 100.dp).widthIn(max = 320.dp),
-                        shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.primaryContainer, shadowElevation = 6.dp) {
-                        Column(modifier = Modifier.padding(10.dp)) {
-                            Text("Live voice · ${when (liveState.liveState) { LiveState.Idle -> "paused"; LiveState.Listening -> "listening"; LiveState.Thinking -> "thinking"; LiveState.Speaking -> "speaking" }}", style = MaterialTheme.typography.labelLarge)
-                            Text("Only while this app is open", style = MaterialTheme.typography.bodySmall)
-                            if (!liveState.error.isNullOrBlank()) Text(liveState.error.orEmpty(), style = MaterialTheme.typography.bodySmall)
-                            Row {
-                                TextButton(onClick = { restoring = true; minimized = false; navigate("live") }) { Text("Open") }
-                                if (liveState.liveState == LiveState.Idle) TextButton(onClick = { restoring = false; minimized = false; navigate("live") }) { Text("Resume") }
-                                else TextButton(onClick = { live.stop() }) { Text("Pause") }
-                                TextButton(onClick = { live.stop(); minimized = false }) { Text("End") }
+                    Column(modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = if (keyboardVisible) 0.dp else 100.dp),
+                        horizontalAlignment = Alignment.End) {
+                        Surface(shape = CircleShape, color = androidx.compose.ui.graphics.Color(0xFFD8A62D), shadowElevation = 6.dp) {
+                            IconButton(onClick = { bubbleExpanded = !bubbleExpanded }, modifier = Modifier.size(60.dp)) {
+                                Icon(Icons.Default.Mic, contentDescription = "Toggle voice bubble")
+                            }
+                        }
+                        if (bubbleExpanded) Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.primaryContainer, shadowElevation = 6.dp) {
+                            Column(modifier = Modifier.padding(10.dp).widthIn(max = 300.dp)) {
+                                Text("Live voice · ${when (liveState.liveState) { LiveState.Idle -> "paused"; LiveState.Listening -> "listening"; LiveState.Transcribing -> "transcribing"; LiveState.Thinking -> "thinking"; LiveState.Speaking -> "speaking" }}", style = MaterialTheme.typography.labelLarge)
+                                Text("Only while this app is open", style = MaterialTheme.typography.bodySmall)
+                                if (!liveState.error.isNullOrBlank()) Text(liveState.error.orEmpty(), style = MaterialTheme.typography.bodySmall)
+                                Row {
+                                    TextButton(onClick = { restoring = true; minimized = false; navigate("live") }) { Text("Open") }
+                                    if (liveState.liveState == LiveState.Idle) TextButton(onClick = { restoring = false; minimized = false; navigate("live") }) { Text("Resume") }
+                                    else TextButton(onClick = { live.stop() }) { Text("Pause") }
+                                    TextButton(onClick = { live.stop(); minimized = false }) { Text("End") }
+                                }
                             }
                         }
                     }

@@ -111,15 +111,27 @@ available Android speech service; Bengali recognition depends on the device.
 ## Live voice
 
 Opening the live voice screen starts listening after Android grants microphone permission.
-The conversation alternates listening, an AI request and device text-to-speech, then listens
-again. Four pitch/speed presets change the selected device TTS voice; they are not bundled
+The conversation alternates speech-to-text, a separate text-model request and device
+text-to-speech, then listens again. A text model does not hear audio. Live transcription defaults
+to the Android speech service (its installed service, language pack and network govern support).
+Settings → Voice → Live voice transcription also offers opt-in Groq Whisper: it records each
+utterance in memory, uses silence detection and sends the audio to Groq's Whisper transcription
+endpoint using the first saved Groq API key. This option may use paid quota and send sensitive
+audio to Groq; it is not enabled without consent. A different chat provider can still answer.
+The regular chat mic continues to use Android's speech service. Simple silence detection may
+miss soft speech or trigger in noisy rooms; live transcription quality depends on the device and
+provider. Silence is not uploaded. The microphone is closed on pause/stop; each recording is
+bounded to 25 seconds and is not saved to disk. Speech recognition, API and TTS failures pause
+rather than repeatedly retrying. The user must tap Resume.
+
+ Four pitch/speed presets change the selected device TTS voice; they are not bundled
 human voices. A preview button is available. Long replies are queued in chunks. "Interrupt
 and speak" is a manual interruption, not automatic full-duplex barge-in.
 
 The optional "Enable background bubble" starts a microphone foreground service while the app
 is visible. Android microphone, notification (Android 13+) and display-over-other-apps
-permissions must be granted. A persistent notification and draggable bubble provide pause,
-resume and stop. The microphone can continue when leaving the app; stop it from either control.
+permissions must be granted. A persistent notification and draggable gold circular bubble provide pause,
+resume, open and stop controls. Tap the circle to expand or collapse its controls. The microphone can continue when leaving the app; stop it from either control.
 If the foreground service stops or the process is killed, listening stops rather than restarting
 silently. Device speech services may reject background recognition or require connectivity;
 physical-device testing is essential. The bubble does not read or control other apps.
@@ -153,3 +165,8 @@ Canva is **not connected**: its Connect API requires a registered confidential c
 secure backend for the OAuth exchange. Do not embed its client secret in the APK. The listed
 Google and GitHub flows require registration and real-account testing; mock HTTP tests do not
 prove real service authorization.
+
+Navigation pages have an on-screen Back button in the bottom bar; Android Back returns to
+the previous page. Live Voice Back minimizes it; Stop explicitly ends background listening.
+This is turn-taking, not real-time full-duplex barge-in. Image vision and screen/device control
+are not implemented. Never claim those actions were performed.

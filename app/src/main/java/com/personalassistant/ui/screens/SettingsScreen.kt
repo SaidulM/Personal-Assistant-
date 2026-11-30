@@ -91,6 +91,8 @@ fun SettingsScreen(onProviders: () -> Unit, onMemory: () -> Unit, voiceBusy: Boo
     val selectedStyle by app.container.prefs.voiceStyle.collectAsState(initial = "natural")
     val searchEngine by app.container.prefs.searchEngine.collectAsState(initial = "duckduckgo")
     val autoSearch by app.container.prefs.autoSearch.collectAsState(initial = true)
+    val liveTranscriber by app.container.prefs.liveTranscriber.collectAsState(initial = "android")
+    var confirmGroqAudio by remember { mutableStateOf(false) }
     val autoMemorySummary by app.container.prefs.autoMemorySummary.collectAsState(initial = false)
     val voiceScope = androidx.compose.runtime.rememberCoroutineScope()
     var voiceStatus by remember { mutableStateOf("") }
@@ -101,6 +103,14 @@ fun SettingsScreen(onProviders: () -> Unit, onMemory: () -> Unit, voiceBusy: Boo
     val context = LocalContext.current
     val wakePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         viewModel.setWakeWordEnabled(granted)
+    }
+
+    if (confirmGroqAudio) {
+        AlertDialog(onDismissRequest = { confirmGroqAudio = false },
+            title = { Text("Send voice audio to Groq?") },
+            text = { Text("Live voice will record each spoken turn and upload it to Groq Whisper for transcription using your saved Groq API key. Audio may incur quota or charges and is governed by Groq's privacy policy. It is not processed by your text model. You can switch back to Android speech recognition here.") },
+            confirmButton = { TextButton(onClick = { confirmGroqAudio = false; voiceScope.launch { app.container.prefs.setLiveTranscriber("groq") } }) { Text("Agree") } },
+            dismissButton = { TextButton(onClick = { confirmGroqAudio = false }) { Text("Cancel") } })
     }
 
     Scaffold(
@@ -266,7 +276,12 @@ fun SettingsScreen(onProviders: () -> Unit, onMemory: () -> Unit, voiceBusy: Boo
                     }
 
                     Spacer(Modifier.height(8.dp))
-                    Text("Voice (speech recognition)", style = MaterialTheme.typography.labelLarge)
+                    Text("Live voice transcription", style = MaterialTheme.typography.labelLarge)
+                    Text("Speech-to-text is separate from the text model. Android mode depends on the phone's speech service; Groq mode sends recorded audio to Groq and requires a saved Groq key. The chat mic uses Android speech recognition.", style = MaterialTheme.typography.bodySmall)
+                    LanguageRow(label = "Android speech service", selected = liveTranscriber == "android", onClick = { voiceScope.launch { app.container.prefs.setLiveTranscriber("android") } })
+                    LanguageRow(label = "Groq Whisper (audio upload)", selected = liveTranscriber == "groq", onClick = { if (liveTranscriber != "groq") confirmGroqAudio = true })
+                    Spacer(Modifier.height(8.dp))
+                    Text("Voice language", style = MaterialTheme.typography.labelLarge)
                     sttLanguages.forEach { option ->
                         LanguageRow(
                             label = option.label,

@@ -154,7 +154,6 @@ fun LiveVoiceScreen(onBack: () -> Unit, onMinimize: () -> Unit, autoStart: Boole
     LaunchedEffect(state.error) {
         state.error?.let {
             snackbar.showSnackbar(it)
-            viewModel.clearError()
         }
     }
 
@@ -182,7 +181,7 @@ fun LiveVoiceScreen(onBack: () -> Unit, onMinimize: () -> Unit, autoStart: Boole
     ) { padding ->
         BoxWithConstraints(modifier = Modifier.fillMaxSize().padding(padding)) {
             // Keep controls visible even on smaller phones or with a large font.
-            val orbSize = if (maxHeight < 520.dp) 128.dp else if (maxHeight < 680.dp) 180.dp else 220.dp
+            val orbSize = if (maxHeight < 520.dp) 96.dp else if (maxHeight < 680.dp) 125.dp else 170.dp
             val subtitleScroll = rememberScrollState()
             LaunchedEffect(subtitleScroll) {
                 snapshotFlow { subtitleScroll.maxValue }.collect { subtitleScroll.scrollTo(it) }
@@ -195,13 +194,17 @@ fun LiveVoiceScreen(onBack: () -> Unit, onMinimize: () -> Unit, autoStart: Boole
                     when (state.liveState) {
                         LiveState.Idle -> "Live voice paused"
                         LiveState.Listening -> "Listening…"
+                        LiveState.Transcribing -> "Transcribing audio…"
                         LiveState.Thinking -> "Thinking…"
                         LiveState.Speaking -> "${state.agentName} is speaking"
                     },
                     color = Color.White.copy(alpha = 0.8f),
                     style = MaterialTheme.typography.titleMedium
                 )
-                Spacer(Modifier.height(8.dp))
+                TextButton(onClick = { if (backgroundEnabled) BackgroundVoice.stop(context) else confirmBackground = true }) {
+                    Text(if (backgroundEnabled) "Stop background bubble" else "Enable background bubble", color = Color.White)
+                }
+                Spacer(Modifier.height(4.dp))
                 VoiceOrb(
                     size = orbSize,
                     level = state.micLevel,
@@ -218,6 +221,7 @@ fun LiveVoiceScreen(onBack: () -> Unit, onMinimize: () -> Unit, autoStart: Boole
                         modifier = Modifier.fillMaxSize().verticalScroll(subtitleScroll).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        if (!state.error.isNullOrBlank()) Text(state.error.orEmpty(), color = Color(0xFFFFB4AB), style = MaterialTheme.typography.bodySmall)
                         if (state.userSubtitle.isNotBlank()) {
                             Text("You", color = Color(0xFFB8B9D0), style = MaterialTheme.typography.labelMedium)
                             Text(state.userSubtitle, color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.bodyMedium)
@@ -238,14 +242,11 @@ fun LiveVoiceScreen(onBack: () -> Unit, onMinimize: () -> Unit, autoStart: Boole
                         SoundBars(level = state.micLevel, speaking = state.liveState == LiveState.Speaking,
                             listening = state.liveState == LiveState.Listening, compact = true)
                         Spacer(Modifier.width(12.dp))
-                        Text(if (state.liveState == LiveState.Speaking) "Speaking" else if (state.liveState == LiveState.Listening) "Listening" else if (state.liveState == LiveState.Thinking) "Thinking" else "Ready", color = Color.White)
+                        Text(if (state.liveState == LiveState.Speaking) "Speaking" else if (state.liveState == LiveState.Listening) "Listening" else if (state.liveState == LiveState.Thinking) "Thinking" else if (state.liveState == LiveState.Transcribing) "Transcribing" else "Ready", color = Color.White)
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-                TextButton(onClick = { if (backgroundEnabled) BackgroundVoice.stop(context) else confirmBackground = true }) {
-                    Text(if (backgroundEnabled) "Stop background bubble" else "Enable background bubble", color = Color.White)
-                }
-                if (state.liveState == LiveState.Speaking || state.liveState == LiveState.Thinking) {
+                if (state.liveState == LiveState.Speaking || state.liveState == LiveState.Thinking || state.liveState == LiveState.Transcribing) {
                     Button(onClick = viewModel::interruptAndListen) { Text("Interrupt and speak") }
                 }
                 FilterChip(selected = state.searchEnabled, onClick = { viewModel.setSearchEnabled(!state.searchEnabled) },

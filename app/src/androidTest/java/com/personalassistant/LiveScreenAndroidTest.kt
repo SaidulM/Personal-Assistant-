@@ -25,6 +25,7 @@ class LiveScreenAndroidTest {
     @Test fun liveCanBeMinimizedToInAppControl() {
         compose.onNodeWithContentDescription("Live voice").performClick()
         compose.onNodeWithContentDescription("Minimize live voice").performClick()
+        compose.onNodeWithContentDescription("Toggle voice bubble").performClick()
         compose.onNodeWithText("Only while this app is open").assertIsDisplayed()
         compose.onNodeWithText("End").performClick()
     }

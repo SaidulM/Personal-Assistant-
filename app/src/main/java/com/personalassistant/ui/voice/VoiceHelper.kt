@@ -46,7 +46,10 @@ class VoiceHelper(private val context: Context) {
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
         }
 
-        val rec = SpeechRecognizer.createSpeechRecognizer(context)
+        val rec = try { SpeechRecognizer.createSpeechRecognizer(context) } catch (_: Exception) {
+            onError("Could not start the speech service. Enable an Android speech recognition service or choose Groq Whisper in Settings.")
+            return
+        }
         recognizer = rec
         rec.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) = Unit
@@ -67,7 +70,13 @@ class VoiceHelper(private val context: Context) {
                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission is needed."
                         SpeechRecognizer.ERROR_NETWORK -> "Network error while transcribing."
                         SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Network timeout while transcribing."
-                        else -> "Could not transcribe. Please try again."
+                        SpeechRecognizer.ERROR_AUDIO -> "Microphone audio failed. Check permission and close other microphone apps."
+                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Speech service is busy. Close other microphone apps, then resume."
+                        10 -> "Speech service rate limit reached. Wait before resuming."
+                        11 -> "Speech service disconnected. Check Android speech service settings."
+                        12 -> "This Android speech service does not support $languageTag. Select another speech service or Groq Whisper."
+                        13 -> "Speech language $languageTag is unavailable. Install its language pack in Android speech settings or select Groq Whisper."
+                        else -> "Speech service error ($error). Check speech settings, language and internet, then resume."
                     }
                 )
             }

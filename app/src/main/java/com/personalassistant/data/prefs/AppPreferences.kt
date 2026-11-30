@@ -46,6 +46,10 @@ class AppPreferences(private val context: Context) {
     val autoMemorySummary: Flow<Boolean> = context.dataStore.data.map { it[booleanPreferencesKey("auto_memory_summary")] ?: false }
     suspend fun setAutoMemorySummary(enabled: Boolean) { context.dataStore.edit { it[booleanPreferencesKey("auto_memory_summary")] = enabled } }
 
+    // Groq uploads microphone audio; only enabled after explicit user selection.
+    val liveTranscriber: Flow<String> = context.dataStore.data.map { it[stringPreferencesKey("live_transcriber")] ?: "android" }
+    suspend fun setLiveTranscriber(id: String) { if (id in listOf("android", "groq")) context.dataStore.edit { it[stringPreferencesKey("live_transcriber")] = id } }
+
     val voiceStyle: Flow<String> = context.dataStore.data.map { it[VOICE_STYLE] ?: "natural" }
     suspend fun setVoiceStyle(id: String) { context.dataStore.edit { it[VOICE_STYLE] = id } }
 

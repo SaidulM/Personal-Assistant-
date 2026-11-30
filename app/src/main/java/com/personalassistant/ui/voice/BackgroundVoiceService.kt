@@ -150,12 +150,19 @@ class BackgroundVoiceService : Service() {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.END; x = 20; y = 180 }
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply { setColor(0xEE202035.toInt()); cornerRadius = 36f }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; visibility = View.GONE
+            background = GradientDrawable().apply { setColor(0xF0202035.toInt()); cornerRadius = 24f * resources.displayMetrics.density }
         }
-        val controls = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
-        val handle = label("🎙 Voice") { controls.visibility = if (controls.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
+        val handle = label("🎙") { controls.visibility = if (controls.visibility == View.VISIBLE) View.GONE else View.VISIBLE }.apply {
+            val diameter = (60 * resources.displayMetrics.density).toInt()
+            layoutParams = LinearLayout.LayoutParams(diameter, diameter)
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 0)
+            textSize = 24f
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFFD8A62D.toInt()); setStroke((2 * resources.displayMetrics.density).toInt(), android.graphics.Color.WHITE) }
+        }
         handle.contentDescription = "Background voice controls"
         var downX = 0f; var downY = 0f; var initialX = 0; var initialY = 0; var moved = false
         handle.setOnTouchListener { view, event ->
@@ -165,8 +172,8 @@ class BackgroundVoiceService : Service() {
                     val dx = event.rawX - downX; val dy = event.rawY - downY
                     if (kotlin.math.abs(dx) + kotlin.math.abs(dy) > 12) moved = true
                     if (moved) {
-                        params.x = (initialX - dx.toInt()).coerceAtLeast(0)
-                        params.y = (initialY + dy.toInt()).coerceAtLeast(0)
+                        params.x = (initialX - dx.toInt()).coerceIn(0, (resources.displayMetrics.widthPixels - handle.width).coerceAtLeast(0))
+                        params.y = (initialY + dy.toInt()).coerceIn(0, (resources.displayMetrics.heightPixels - handle.height).coerceAtLeast(0))
                         try { window.updateViewLayout(box, params) } catch (_: Exception) { }
                     }; true
                 }
@@ -179,7 +186,7 @@ class BackgroundVoiceService : Service() {
         controls.addView(statusLabel)
         controls.addView(toggleLabel)
         controls.addView(label("Open app") {
-            try { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)) }
+            try { startActivity(Intent(this, MainActivity::class.java).putExtra("open_live_voice", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)) }
             catch (_: Exception) { Toast.makeText(this, "Open the app from the notification.", Toast.LENGTH_SHORT).show() }
         })
         controls.addView(label("Stop") { stopSelf() })

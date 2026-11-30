@@ -6,6 +6,9 @@ import androidx.lifecycle.viewModelScope
 import com.personalassistant.data.api.ChatRepository
 import com.personalassistant.data.api.ProviderException
 import com.personalassistant.data.prefs.AppPreferences
+import com.personalassistant.data.prefs.SecureKeyStore
+import com.personalassistant.ui.voice.VoiceCapture
+import com.personalassistant.ui.voice.GroqTranscriber
 import com.personalassistant.ui.voice.Speaker
 import com.personalassistant.ui.voice.VoiceHelper
 import kotlinx.coroutines.Job
@@ -16,7 +19,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-enum class LiveState { Idle, Listening, Thinking, Speaking }
+enum class LiveState { Idle, Listening, Transcribing, Thinking, Speaking }
 
 data class LiveVoiceUiState(
     val liveState: LiveState = LiveState.Idle,
@@ -40,7 +43,10 @@ class LiveVoiceViewModel(
     private val repository: ChatRepository,
     private val prefs: AppPreferences,
     private val voice: VoiceHelper,
-    private val speaker: Speaker
+    private val speaker: Speaker,
+    private val keyStore: SecureKeyStore,
+    private val capture: VoiceCapture,
+    private val transcriber: GroqTranscriber
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(LiveVoiceUiState())
@@ -84,16 +90,34 @@ class LiveVoiceViewModel(
     }
 
     private suspend fun loop() {
+        var emptyTurns = 0
         while (running) {
-            // 1) Listen.
+            // 1) Record and transcribe independently of the text model.
             _state.value = _state.value.copy(liveState = LiveState.Listening, micLevel = 0f)
-            val heard = listenOnce()
+            val heard = try {
+                if (prefs.liveTranscriber.first() == "groq") {
+                    val key = keyStore.getKeys("groq").firstOrNull()
+                        ?: throw IllegalStateException("Save a Groq API key in Providers, or choose Android speech in Settings.")
+                    val audio = capture.capture { level -> _state.value = _state.value.copy(micLevel = level) }
+                    if (audio == null) null else {
+                        _state.value = _state.value.copy(liveState = LiveState.Transcribing, micLevel = 0f)
+                        transcriber.transcribe(key, audio, prefs.sttLanguage.first())
+                    }
+                } else listenOnce()
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) {
+                _state.value = _state.value.copy(error = e.message ?: "Speech transcription failed. Check settings and resume.")
+                break
+            }
             if (!running) break
             if (heard.isNullOrBlank()) {
-                delay(300)
+                emptyTurns++
+                if (emptyTurns >= 3) { _state.value = _state.value.copy(error = "No speech recognized. Check microphone, speech language and service, then tap Resume."); break }
+                delay(1000)
                 continue
             }
-            _state.value = _state.value.copy(userSubtitle = heard)
+            emptyTurns = 0
+            _state.value = _state.value.copy(userSubtitle = heard, error = null)
 
             // 2) Think (streaming AI reply).
             _state.value = _state.value.copy(liveState = LiveState.Thinking, aiSubtitle = "")
@@ -115,18 +139,16 @@ class LiveVoiceViewModel(
                 throw e
             } catch (e: ProviderException) {
                 _state.value = _state.value.copy(error = e.message)
-                delay(800)
-                continue
+                break
             } catch (_: Exception) {
                 _state.value = _state.value.copy(error = "Something went wrong.")
-                delay(800)
-                continue
+                break
             }
 
             // 3) Speak and show the final translated reply, if any.
             _state.value = _state.value.copy(liveState = LiveState.Speaking, aiSubtitle = reply)
             if (!speakAndWait(reply)) {
-                _state.value = _state.value.copy(error = "Text-to-speech failed or timed out. Check your device's speech settings.")
+                _state.value = _state.value.copy(error = "Text-to-speech failed or the language is unavailable. Install a Bengali TTS voice in Android speech settings and resume.")
                 break
             }
             if (!running) break
@@ -168,9 +190,10 @@ class LiveVoiceViewModel(
         if (!speaker.awaitReady()) return false
         val completed = kotlinx.coroutines.withTimeoutOrNull((text.length * 110L).coerceIn(60000L, 300000L)) {
             kotlinx.coroutines.suspendCancellableCoroutine<Boolean> { cont ->
-                speaker.setLanguage(
+                val languageReady = speaker.setLanguage(
                     if (chatLang == "bn" || text.any { it in '\u0980'..'\u09FF' }) Locale("bn", "IN") else Locale.getDefault()
                 )
+                if (!languageReady) { if (cont.isActive) cont.resume(false) {}; return@suspendCancellableCoroutine }
                 speaker.selectVoice(voiceName)
                 speaker.setStyle(voiceStyle)
                 speaker.speak(
@@ -202,11 +225,14 @@ class LiveVoiceViewModel(
             repository: ChatRepository,
             prefs: AppPreferences,
             voice: VoiceHelper,
-            speaker: Speaker
+            speaker: Speaker,
+            keyStore: SecureKeyStore,
+            capture: VoiceCapture,
+            transcriber: GroqTranscriber
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                return LiveVoiceViewModel(repository, prefs, voice, speaker) as T
+                return LiveVoiceViewModel(repository, prefs, voice, speaker, keyStore, capture, transcriber) as T
             }
         }
     }

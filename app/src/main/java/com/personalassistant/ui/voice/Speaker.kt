@@ -38,11 +38,16 @@ class Speaker(context: Context) {
     }
 
     suspend fun awaitReady(): Boolean = withTimeoutOrNull(10000) { readiness.first { it != 0 } == 1 } ?: false
-    fun setLanguage(locale: Locale) { tts?.language = locale }
+    fun setLanguage(locale: Locale): Boolean {
+        val engine = tts ?: return false
+        val result = engine.setLanguage(locale)
+        return result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED
+    }
     fun selectVoice(name: String) {
         if (name.isBlank()) return
         val selected = tts?.voices?.firstOrNull { it.name == name }
-        if (selected != null) tts?.voice = selected
+        // An English preset must not override Bengali after language selection.
+        if (selected != null && selected.locale.language == tts?.language?.language) tts?.voice = selected
     }
     fun setStyle(id: String) {
         val style = VoiceStyles.byId(id)

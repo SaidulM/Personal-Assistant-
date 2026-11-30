@@ -41,6 +41,12 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
+    private var openLiveEvent by mutableStateOf(0)
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra("open_live_voice", false)) openLiveEvent++
+    }
+
     private val downloadReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L) ==
@@ -83,6 +89,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent?.getBooleanExtra("open_live_voice", false) == true) openLiveEvent++
         enableEdgeToEdge()
         setContent {
             PersonalAssistantTheme {
@@ -104,7 +111,7 @@ class MainActivity : ComponentActivity() {
                     CompositionLocalProvider(LocalContext provides localizedContext,
                         LocalActivityResultRegistryOwner provides this@MainActivity,
                         LocalConfiguration provides localizedContext.resources.configuration) {
-                        AppNav()
+                        AppNav(openLiveEvent)
                     }
 
                     update?.let { release ->

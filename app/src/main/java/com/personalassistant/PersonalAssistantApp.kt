@@ -13,6 +13,8 @@ import com.personalassistant.data.search.BraveSearch
 import com.personalassistant.data.search.PublicWebSearch
 import com.personalassistant.data.update.UpdateChecker
 import com.personalassistant.ui.voice.Speaker
+import com.personalassistant.ui.voice.VoiceCapture
+import com.personalassistant.ui.voice.GroqTranscriber
 import com.personalassistant.ui.voice.VoiceHelper
 import com.personalassistant.ui.viewmodels.LiveVoiceViewModel
 
@@ -53,5 +55,5 @@ class AppContainer(context: Context) {
     val voice = VoiceHelper(context)
     val speaker = Speaker(context)
     // The foreground service and UI share one conversation while the service is alive.
-    val liveVoice = LiveVoiceViewModel(repository, prefs, voice, speaker)
+    val liveVoice = LiveVoiceViewModel(repository, prefs, voice, speaker, keyStore, VoiceCapture(), GroqTranscriber())
 }

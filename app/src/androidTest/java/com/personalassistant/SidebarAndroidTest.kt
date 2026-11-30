@@ -24,4 +24,15 @@ class SidebarAndroidTest {
         compose.onNodeWithText("Google Drive & Sheets").assertIsDisplayed()
         compose.onNodeWithText("Authorize Google").assertIsDisplayed()
     }
+
+    @Test fun settingsSubpageBackReturnsToSettingsThenChat() {
+        compose.onNodeWithContentDescription("Open menu").performClick()
+        compose.onNodeWithText("Settings").performScrollTo().performClick()
+        compose.onNodeWithText("Chat & global memory").performClick()
+        compose.onNodeWithText("Memory").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Go back").performClick()
+        compose.onNodeWithText("Chat & global memory").assertIsDisplayed()
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithContentDescription("Open menu").assertIsDisplayed()
+    }
 }
