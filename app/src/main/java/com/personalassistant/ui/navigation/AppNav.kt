@@ -56,6 +56,7 @@ fun AppNav() {
                 item { NavigationDrawerItem(label = { Text("Manage history") }, selected = currentRoute == "history", onClick = { navigate("history") }) }
                 item { NavigationDrawerItem(label = { Text("Memory") }, selected = currentRoute == "memory", onClick = { navigate("memory") }) }
                 item { NavigationDrawerItem(label = { Text("Providers & keys") }, selected = currentRoute == "providers", onClick = { navigate("providers") }) }
+                item { NavigationDrawerItem(label = { Text("Connections") }, selected = currentRoute == "connections", onClick = { navigate("connections") }) }
                 item { NavigationDrawerItem(label = { Text("Settings") }, selected = currentRoute == "settings", onClick = { navigate("settings") }) }
                 item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)); Text("Recent chats", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(8.dp)) }
                 if (chatState.sessions.isEmpty()) item { Text("No chats yet", modifier = Modifier.padding(8.dp)) }
@@ -83,6 +84,7 @@ fun AppNav() {
                         onMinimize = { minimized = true; navigate("chat") }, autoStart = !restoring)
                     "providers" -> ProviderSetupScreen()
                     "memory" -> MemoryScreen()
+                    "connections" -> ConnectionsScreen()
                     "settings" -> SettingsScreen(onProviders = { navigate("providers") }, onMemory = { navigate("memory") }, voiceBusy = (minimized || backgroundEnabled) && liveState.liveState != LiveState.Idle)
                 }
                 if (minimized && currentRoute != "live" && !backgroundEnabled) {

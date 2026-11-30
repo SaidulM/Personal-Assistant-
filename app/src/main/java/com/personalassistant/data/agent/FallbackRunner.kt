@@ -3,7 +3,7 @@ package com.personalassistant.data.agent
 import com.personalassistant.data.api.ProviderException
 import kotlinx.coroutines.CancellationException
 
-/** Ordered fallbacks. A provider is promoted after 3 failed calls before a reply starts. */
+/** Try each explicitly configured provider at most once per user turn. */
 class FallbackRunner {
     suspend fun <T> run(
         providers: List<String>,
@@ -18,7 +18,7 @@ class FallbackRunner {
             val keys = keysFor(provider)
             if (keys.isEmpty()) continue
             val offset = startAt(provider).coerceAtLeast(0) % keys.size
-            for (n in 0 until 3) {
+            for (n in 0 until 1) {
                 val index = (offset + n) % keys.size
                 try {
                     val result = attempt(provider, keys[index])

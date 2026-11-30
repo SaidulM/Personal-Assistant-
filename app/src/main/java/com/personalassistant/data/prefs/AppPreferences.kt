@@ -43,6 +43,9 @@ class AppPreferences(private val context: Context) {
     suspend fun setSearchEngine(id: String) { if (id in listOf("duckduckgo", "google", "brave")) context.dataStore.edit { it[SEARCH_ENGINE] = id } }
     suspend fun setAutoSearch(enabled: Boolean) { context.dataStore.edit { it[AUTO_SEARCH] = enabled } }
 
+    val autoMemorySummary: Flow<Boolean> = context.dataStore.data.map { it[booleanPreferencesKey("auto_memory_summary")] ?: false }
+    suspend fun setAutoMemorySummary(enabled: Boolean) { context.dataStore.edit { it[booleanPreferencesKey("auto_memory_summary")] = enabled } }
+
     val voiceStyle: Flow<String> = context.dataStore.data.map { it[VOICE_STYLE] ?: "natural" }
     suspend fun setVoiceStyle(id: String) { context.dataStore.edit { it[VOICE_STYLE] = id } }
 
@@ -73,7 +76,7 @@ class AppPreferences(private val context: Context) {
     }
 
     val bufferSize: Flow<Int> = context.dataStore.data.map {
-        it[BUFFER_SIZE] ?: 12
+        it[BUFFER_SIZE] ?: 8
     }
 
     /** "en" or "bn" — language of the app UI. */

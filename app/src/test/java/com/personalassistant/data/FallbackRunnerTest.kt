@@ -7,7 +7,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FallbackRunnerTest {
-    @Test fun rotatesKeysAndPromotesOnlyAfterThreeFailures() = runTest {
+    @Test fun rotatesKeysAndPromotesAfterOneFailure() = runTest {
         val calls = mutableListOf<String>()
         val promotions = mutableListOf<String>()
         val result = FallbackRunner().run(listOf("a", "b"),
@@ -18,7 +18,7 @@ class FallbackRunnerTest {
             "ok"
         }
         assertEquals("ok", result)
-        assertEquals(listOf("a:a1", "a:a2", "a:a1", "b:b1"), calls)
+        assertEquals(listOf("a:a1", "b:b1"), calls)
         assertEquals(listOf("b"), promotions)
     }
     @Test fun resumesFromSavedKeyOffset() = runTest {
@@ -32,7 +32,7 @@ class FallbackRunnerTest {
                 }
             } catch (_: ProviderException) { }
         }
-        assertEquals(listOf("1", "2", "3", "4", "1", "2"), calls)
+        assertEquals(listOf("1", "2"), calls)
     }
     @Test fun partialStreamNeverRetries() = runTest {
         var count = 0
@@ -56,7 +56,7 @@ class FallbackRunnerTest {
             "success"
         }
         assertEquals("success", result)
-        assertEquals(listOf("a", "a", "a", "b", "b", "b", "c"), calls)
+        assertEquals(listOf("a", "b", "c"), calls)
         assertEquals(listOf("c"), promoted)
     }
 

@@ -61,19 +61,19 @@ class MemoryManager(
                 "When an unsupported action is requested, explain briefly and offer a useful alternative.")
             if (!globalState?.summary.isNullOrBlank()) {
                 append("\n\n[What you remember about the user across all chats]\n")
-                append(globalState.summary)
+                append(TextBudget.clipMiddle(globalState.summary, 1500, 1500, "\n[Summary shortened for context]\n"))
             }
             if (globalFacts.isNotEmpty()) {
                 append("\n\n[Long-term facts about the user]\n")
-                globalFacts.forEach { append("- ").append(it.text).append("\n") }
+                globalFacts.takeLast(20).forEach { append("- ").append(it.text.take(300)).append("\n") }
             }
             if (!sessionState?.summary.isNullOrBlank()) {
                 append("\n\n[Summary of earlier messages in this chat]\n")
-                append(sessionState.summary)
+                append(TextBudget.clipMiddle(sessionState.summary, 1500, 1500, "\n[Summary shortened for context]\n"))
             }
             if (sessionFacts.isNotEmpty()) {
                 append("\n\n[Facts from this chat]\n")
-                sessionFacts.forEach { append("- ").append(it.text).append("\n") }
+                sessionFacts.takeLast(20).forEach { append("- ").append(it.text.take(300)).append("\n") }
             }
         }
 

@@ -100,7 +100,7 @@ fun ProviderSetupScreen() {
             }
             item {
                 Text("Fallback order", style = MaterialTheme.typography.titleMedium)
-                Text("Enable saved providers as fallbacks. Three failed attempts switch to the next enabled provider. Keys are tried in their displayed order. Requests may incur provider charges.", style = MaterialTheme.typography.bodySmall)
+                Text("Enable saved providers as fallbacks. One failed attempt may switch to the next enabled provider. Keys are tried in their displayed order. Requests may incur provider charges.", style = MaterialTheme.typography.bodySmall)
                 val configured = states.filter { it.savedKeys.isNotEmpty() }
                 val ordered = fallbackOrder.mapNotNull { id -> configured.firstOrNull { it.provider.id == id } } +
                     configured.filter { it.provider.id !in fallbackOrder }

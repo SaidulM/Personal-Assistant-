@@ -16,10 +16,11 @@ pricing and free-tier quotas change: check the provider before use.
   infer billing status or entitlement from all providers. Explicit selection overrides Auto.
   Catalogued free/paid labels are estimates, not a billing guarantee. Discovered model
   pricing is unknown. Provider APIs and model identifiers can change.
-- History and editable per-chat/global summaries use Room. One chat-summary request is made
-  for each batch of six new messages (and one further global-summary request when needed).
-  At most one batch is processed per completed turn, limiting bursts after downtime. These
-  calls still consume quota and may cost money. Full messages remain in the local archive. The request
+- History and editable per-chat/global summaries use Room. Automatic AI summaries are off
+  by default to save calls; local lexical retrieval, recent messages and manually edited
+  facts/summaries still work. If enabled in Settings, one chat-summary request processes six
+  messages, at most one batch per completed turn. Global summaries are no longer refreshed
+  automatically. Summary calls consume quota and may cost money. Full messages remain in the local archive. The request
   uses LangChain4j ChatMemory, ContentRetriever, PromptTemplate and a streaming model
   adapter; the archive and lexical retriever remain local. Summarization runs in the
   background, and is retried on a later message if interrupted.
@@ -57,11 +58,11 @@ Add providers in `ProviderCatalog.kt` and provider protocols in `ProviderClient.
 ## Fallback behavior
 
 Configure providers, keys, and their order under Settings → Providers, keys & fallback
-order. Within each provider keys are attempted in the chosen order; after three failed
-attempts the next enabled, configured provider is selected as active. Across subsequent
-requests the key cursor advances so even keys beyond the first three can be reached.
+order. At most one key is attempted per configured provider per user request; after a
+retryable failure the next enabled provider may be attempted and promoted. Across later
+requests the key cursor advances. Each fallback may consume additional quota and incur cost.
 No automatic fallback happens after a reply has started streaming (to avoid repeating
-partial output); retry manually. Three attempts may create charges or consume quota.
+partial output); retry manually.
 Remove or disable providers you do not authorize as fallbacks.
 
 The chat pipeline implements LangChain4j's ChatMemory, ContentRetriever and streaming
@@ -90,7 +91,7 @@ is triggered by the Search chip or, if auto-search is enabled, a small set of ph
 such as "search" or "খুঁজে"; this is a heuristic, not an autonomous browser agent.
 Full pages are not read and snippets can be incorrect or adversarial. Attachments and
 chat history are not sent to the search engines. The user can disable auto-search in
-Settings. Screen vision, cross-app automation, screen-control tools, automatic credential handling and OAuth connectors are not implemented.
+Settings. Screen vision, cross-app automation, screen-control tools and automatic credential handling are not implemented.
 
 
 
@@ -129,3 +130,26 @@ Auto-search phrases or the Search chip may send voice transcripts to public sear
 Curated model IDs include entries checked against the community models.dev metadata at
 commit `90fb4ba8344fe2d623e8e18cbc68aa9efcc4b769`. They are suggestions, not a live
 ranking; an account's returned list and model entitlement can change.
+
+## Connections (read-only preview)
+
+The left menu contains Connections. Google authorization uses Android Play Services and requests
+`drive.metadata.readonly` and `spreadsheets.readonly`: list up to 20 Drive files or Sheets,
+and read a user-entered Sheets range. Set up Google Cloud OAuth consent, enable Drive and Sheets
+APIs, and register an Android OAuth client for the exact package and signing certificate SHA-1.
+The debug package is `com.personalassistant.debug`; CI debug keys can change each build, so an
+applicable registered certificate or stable signed build is necessary. Sensitive/restricted
+scopes may require Google verification. A device must have compatible Google Play Services.
+
+GitHub uses OAuth Device Flow with a **public** OAuth App client ID, with Device Flow enabled.
+Only `read:user` is requested; repository listing is limited to what that grant can access.
+Neither secrets, passwords nor personal access tokens need to be entered. Tokens are kept only
+in memory while the screen is open, not saved to disk; clear session removes the local token,
+but revoke access separately in the service account settings. Reauthorization is needed on
+leaving the screen, process death or token expiry. Results are explicitly retrieved and can be
+copied to chat; they are not automatically sent to the AI. No write actions are provided.
+
+Canva is **not connected**: its Connect API requires a registered confidential client and a
+secure backend for the OAuth exchange. Do not embed its client secret in the APK. The listed
+Google and GitHub flows require registration and real-account testing; mock HTTP tests do not
+prove real service authorization.

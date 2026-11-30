@@ -257,19 +257,12 @@ class ChatRepository(
 
         // Return the visible answer without waiting for summary API calls.
         // If the process stops, the untouched history can be summarized later.
-        memoryScope.launch {
+        if (prefs.autoMemorySummary.first()) memoryScope.launch {
             summaryMutex.withLock {
                 try {
                     if (db.chatSessionDao().get(sessionId) == null) return@withLock
-                    val before = db.memoryStateDao().get(sessionId)?.summarizedCount ?: 0
                     memory.maybeSummarizeSession(sessionId) { prompt ->
                         summarizeCall(usedProvider, usedModel.id, keyStore.getKeys(usedProvider.id), prompt)
-                    }
-                    if (db.chatSessionDao().get(sessionId) != null &&
-                        (db.memoryStateDao().get(sessionId)?.summarizedCount ?: 0) > before) {
-                        memory.refreshGlobalSummary { prompt ->
-                            summarizeCall(usedProvider, usedModel.id, keyStore.getKeys(usedProvider.id), prompt)
-                        }
                     }
                 } catch (cancel: kotlinx.coroutines.CancellationException) {
                     throw cancel

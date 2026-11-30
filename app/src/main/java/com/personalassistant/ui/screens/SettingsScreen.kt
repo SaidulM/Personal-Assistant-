@@ -91,6 +91,7 @@ fun SettingsScreen(onProviders: () -> Unit, onMemory: () -> Unit, voiceBusy: Boo
     val selectedStyle by app.container.prefs.voiceStyle.collectAsState(initial = "natural")
     val searchEngine by app.container.prefs.searchEngine.collectAsState(initial = "duckduckgo")
     val autoSearch by app.container.prefs.autoSearch.collectAsState(initial = true)
+    val autoMemorySummary by app.container.prefs.autoMemorySummary.collectAsState(initial = false)
     val voiceScope = androidx.compose.runtime.rememberCoroutineScope()
     var voiceStatus by remember { mutableStateOf("") }
     var showVoices by remember { mutableStateOf(false) }
@@ -118,6 +119,17 @@ fun SettingsScreen(onProviders: () -> Unit, onMemory: () -> Unit, voiceBusy: Boo
                     Text("Configuration", style = MaterialTheme.typography.titleSmall)
                     OutlinedButton(onClick = onProviders, modifier = Modifier.fillMaxWidth()) { Text("Providers, keys & fallback order") }
                     OutlinedButton(onClick = onMemory, modifier = Modifier.fillMaxWidth()) { Text("Chat & global memory") }
+                }
+            }
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Automatic AI memory summaries")
+                            Text("Off saves API calls. History, saved facts and local retrieval still work. Turn on for periodic AI summaries (extra calls).", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(checked = autoMemorySummary, onCheckedChange = { enabled -> voiceScope.launch { app.container.prefs.setAutoMemorySummary(enabled) } })
+                    }
                 }
             }
             // ---- Agent name + wake word ----
