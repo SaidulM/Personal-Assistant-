@@ -68,8 +68,8 @@ Remove or disable providers you do not authorize as fallbacks.
 The chat pipeline implements LangChain4j's ChatMemory, ContentRetriever and streaming
 model interfaces over Room and OkHttp; it does not include autonomous agent tools,
 vector embeddings, browsing or Python LangChain. Relevant
-older excerpts are selected lexically in addition to the editable summaries and recent
-messages. The full history stays in Room, but older long messages are truncated in
+older excerpts and a short adjacent turn are selected lexically in addition to editable
+summaries and recent messages. The full history stays in Room, but older long messages are truncated in
 model context and summaries; excerpts are retrieved around matching words. No context or
 summary can guarantee perfect recall; retrieved context is limited by token budget. The assistant cannot see
 images or device content unless those are explicitly supplied through a supported feature.

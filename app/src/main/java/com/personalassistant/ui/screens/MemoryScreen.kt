@@ -49,7 +49,7 @@ import com.personalassistant.ui.viewmodels.MemoryViewModel
  * Memory tab with two scopes:
  *  - "This chat": facts + summary that belong to the active conversation only.
  *  - "Global": one final memory covering ALL chats (editable).
- * Older messages are chunked and summarized automatically to keep token
+ * Older messages may be chunked and summarized when enabled to keep token
  * usage low; everything here is editable text.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -111,7 +111,7 @@ fun MemoryScreen() {
                             "uses this to remember you across conversations."
                     } else {
                         "Memory for \"$chatTitle\" (${state.messageCount} messages). " +
-                            "Full messages are saved locally. AI summary: ${state.summarizedCount} of ${state.messageCount} messages processed in batches of six; summaries may omit details."
+                            "Full messages are saved locally. AI summary: ${state.summarizedCount} of ${state.messageCount} messages processed. Automatic summaries are optional in Settings and may omit details."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -134,7 +134,7 @@ fun MemoryScreen() {
                             }
                         }
                         Text(
-                            summary.ifBlank { "(No summary yet. Your messages are saved in chat history; summary generation needs a working provider and may take time.)" },
+                            summary.ifBlank { "(No summary yet. Your messages are saved in chat history; enable automatic summaries in Settings or edit one here.)" },
                             style = MaterialTheme.typography.bodyMedium
                         )
                     }
@@ -259,7 +259,7 @@ fun MemoryScreen() {
             text = {
                 Text(
                     if (isGlobal) {
-                        "This deletes the global summary and all long-term facts. Future summaries may recreate details from chat summaries that are kept."
+                        "This deletes the global summary and all long-term facts. Saved chat summaries are not deleted."
                     } else {
                         "This deletes this chat's summary and facts. Chat history is kept and may be summarized again; the global summary may also retain details."
                     }

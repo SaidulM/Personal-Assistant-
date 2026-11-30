@@ -72,7 +72,7 @@ class ConnectionClient(
         return items.joinToString("\n") { item ->
             val obj = item.asJsonObject
             "${obj.get("full_name")?.asString.orEmpty()} — ${obj.get("html_url")?.asString.orEmpty()}"
-        }.ifBlank { "No accessible repositories found." }
+        }.take(12000).ifBlank { "No accessible repositories found." }
     }
     suspend fun driveFiles(token: String, sheetsOnly: Boolean): String {
         val u = url(googleApi, "drive", "v3", "files")
@@ -83,7 +83,7 @@ class ConnectionClient(
         return items.joinToString("\n") { item ->
             val obj = item.asJsonObject
             "${obj.get("name")?.asString.orEmpty()} | ID: ${obj.get("id")?.asString.orEmpty()} | ${obj.get("webViewLink")?.asString.orEmpty()}"
-        }.ifBlank { "No accessible files found." }
+        }.take(12000).ifBlank { "No accessible files found." }
     }
     suspend fun sheetValues(token: String, spreadsheetId: String, range: String): String {
         require(spreadsheetId.matches(Regex("[A-Za-z0-9_-]{10,200}"))) { "Enter a spreadsheet ID, not a URL." }

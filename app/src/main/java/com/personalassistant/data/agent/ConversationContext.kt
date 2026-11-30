@@ -36,12 +36,20 @@ class HistoryRetriever(private val history: List<MessageEntity>) : ContentRetrie
         }.filter { it.third > 0 }
             .sortedWith(compareByDescending<Triple<Int, MessageEntity, Int>> { it.third }.thenByDescending { it.first })
             .take(4)
-            .map { (_, msg, _) ->
+            .map { (index, msg, _) ->
                 val normalized = normalize(msg.content)
                 val match = terms.sortedByDescending { it.length }.map { normalized.indexOf(it) }.firstOrNull { it >= 0 } ?: 0
                 val start = (match - 150).coerceIn(0, msg.content.length)
                 val excerpt = TextBudget.window(msg.content, start, 600)
-                Content.from("${msg.role}: $excerpt")
+                // Preserve a short adjacent turn where possible: the match alone may be an
+                // ambiguous answer such as "yes" or lack the answer to an earlier question.
+                val neighbor = when {
+                    msg.role == "user" && history.getOrNull(index + 1)?.role == "assistant" -> history[index + 1]
+                    msg.role == "assistant" && history.getOrNull(index - 1)?.role == "user" -> history[index - 1]
+                    else -> null
+                }
+                val adjacent = neighbor?.let { "\n${it.role}: ${TextBudget.window(it.content, 0, 220)}" }.orEmpty()
+                Content.from("${msg.role}: $excerpt$adjacent")
             }
     }
 }

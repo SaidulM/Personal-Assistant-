@@ -65,7 +65,7 @@ class MemoryManager(
             }
             if (globalFacts.isNotEmpty()) {
                 append("\n\n[Long-term facts about the user]\n")
-                globalFacts.takeLast(20).forEach { append("- ").append(it.text.take(300)).append("\n") }
+                globalFacts.takeLast(20).forEach { append("- ").append(TextBudget.window(it.text, 0, 300)).append("\n") }
             }
             if (!sessionState?.summary.isNullOrBlank()) {
                 append("\n\n[Summary of earlier messages in this chat]\n")
@@ -73,7 +73,7 @@ class MemoryManager(
             }
             if (sessionFacts.isNotEmpty()) {
                 append("\n\n[Facts from this chat]\n")
-                sessionFacts.takeLast(20).forEach { append("- ").append(it.text.take(300)).append("\n") }
+                sessionFacts.takeLast(20).forEach { append("- ").append(TextBudget.window(it.text, 0, 300)).append("\n") }
             }
         }
 

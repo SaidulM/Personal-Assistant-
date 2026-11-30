@@ -55,4 +55,13 @@ class ConversationContextTest {
         (Character.isHighSurrogate(this[i]) && (i == lastIndex || !Character.isLowSurrogate(this[i + 1]))) ||
         (Character.isLowSurrogate(this[i]) && (i == 0 || !Character.isHighSurrogate(this[i - 1])))
     }
+
+    @Test fun matchedConversationIncludesAdjacentAnswer() {
+        val history = listOf(
+            MessageEntity(sessionId = 5, role = "user", content = "What is my favorite tea?"),
+            MessageEntity(sessionId = 5, role = "assistant", content = "Your favorite is Darjeeling.")
+        )
+        val result = HistoryRetriever(history).retrieve(Query.from("favorite tea"))
+        assertTrue(result.first().textSegment().text().contains("Darjeeling"))
+    }
 }
