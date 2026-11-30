@@ -105,6 +105,9 @@ class SettingsViewModel(
         viewModelScope.launch { prefs.setAutoUpdateEnabled(enabled) }
     }
 
+    fun setSearchEngine(id: String) { viewModelScope.launch { prefs.setSearchEngine(id) } }
+    fun setAutoSearch(enabled: Boolean) { viewModelScope.launch { prefs.setAutoSearch(enabled) } }
+    fun setVoiceStyle(id: String) { viewModelScope.launch { prefs.setVoiceStyle(id) } }
     fun setVoiceName(name: String) { viewModelScope.launch { prefs.setVoiceName(name) } }
 
     fun setSearchKeyInput(value: String) {

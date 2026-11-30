@@ -223,8 +223,14 @@ class ChatViewModel(
                 _state.value = _state.value.copy(streamingText = "")
                 if (prefs.ttsEnabled.first()) {
                     val voiceName = prefs.voiceName.first()
+                    val voiceStyle = prefs.voiceStyle.first()
+                    if (!speaker.awaitReady()) {
+                        _state.value = _state.value.copy(error = "Text-to-speech is not ready. Check your device speech settings.")
+                        return@launch
+                    }
                     speaker.setLanguage(if (reply.any { it in '\u0980'..'\u09FF' }) java.util.Locale("bn", "IN") else java.util.Locale.getDefault())
                     speaker.selectVoice(voiceName)
+                    speaker.setStyle(voiceStyle)
                     kotlinx.coroutines.withTimeoutOrNull(60000) {
                         kotlinx.coroutines.suspendCancellableCoroutine<Unit> { cont ->
                             speaker.speak(reply, onDone = { if (cont.isActive) cont.resume(Unit) {} })
@@ -304,7 +310,7 @@ class ChatViewModel(
     }
 
     fun stopTranscribing() {
-        voice.stop()
+        if (_state.value.isListening) voice.stop()
         _state.value = _state.value.copy(isListening = false, partialTranscript = "")
         updateWakeListening()
     }

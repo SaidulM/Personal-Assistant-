@@ -76,8 +76,11 @@ class MemoryManager(
         // excerpts in addition to the summary, without sending the entire archive.
         val all = db.messageDao().forSessionOnce(sessionId)
         val cutoff = (sessionState?.summarizedCount ?: 0).coerceIn(0, all.size)
+        val recentStart = (all.size - prefs.bufferSize.first()).coerceAtLeast(0)
+        // Keep recent turns even after summarizing; unsummarized history is never discarded.
+        val contextStart = minOf(cutoff, recentStart)
         val query = all.lastOrNull { it.role == "user" }?.content.orEmpty()
-        val relevant = if (query.isNotBlank()) HistoryRetriever(all.take(cutoff)).retrieve(Query.from(query)) else emptyList()
+        val relevant = if (query.isNotBlank()) HistoryRetriever(all.take(contextStart)).retrieve(Query.from(query)) else emptyList()
         val enhancedSystem = buildString {
             append(systemText)
             if (relevant.isNotEmpty()) {
@@ -87,7 +90,7 @@ class MemoryManager(
         }
         val snapshot = SessionSnapshotMemory(sessionId)
         snapshot.add(SystemMessage.from(enhancedSystem))
-        all.drop(cutoff).forEach { snapshot.add(it.toLangChainMessage()) }
+        all.drop(contextStart).forEach { snapshot.add(it.toLangChainMessage()) }
         return snapshot.messages().map { message ->
             when (message) {
                 is SystemMessage -> ChatMessageDto("system", message.text())
@@ -103,45 +106,27 @@ class MemoryManager(
      * [summarize] is supplied by the repository (uses the active model).
      */
     suspend fun maybeSummarizeSession(sessionId: Long, summarize: suspend (String) -> String) {
-        val bufferSize = prefs.bufferSize.first()
-        val total = db.messageDao().countForSession(sessionId)
         val initialState = db.memoryStateDao().get(sessionId)
         val state = initialState ?: MemoryStateEntity(sessionId = sessionId)
-        val already = state.summarizedCount.coerceAtLeast(0)
-
-        // Keep the last [bufferSize] messages verbatim; summarize the rest in chunks.
-        val foldCount = total - bufferSize
-        if (foldCount - already < CHUNK_SIZE) return
-
         val all = db.messageDao().forSessionOnce(sessionId)
-        val target = already + ((foldCount - already) / CHUNK_SIZE) * CHUNK_SIZE
-        val toFold = all.subList(already.coerceAtMost(all.size), target.coerceAtMost(all.size))
-        if (toFold.isEmpty()) return
+        val already = state.summarizedCount.coerceIn(0, all.size)
+        val target = all.size
+        if (already >= target) return
 
-        // Chunk the foldable history to keep each summarization call small.
-        val chunkSummaries = mutableListOf<String>()
-        toFold.chunked(CHUNK_SIZE).forEach { chunk ->
+        // Summarize each new batch promptly. Full messages remain in Room.
+        // One request per chunk; if any request fails the old summary is retained.
+        var merged = state.summary
+        all.drop(already).chunked(CHUNK_SIZE).forEach { chunk ->
             val transcript = chunk.joinToString("\n") { "${it.role}: ${it.content}" }
             val prompt = PromptTemplate.from(
-                "Summarize this conversation excerpt in 1-2 sentences, retaining names, facts, decisions and preferences.\n\n{{transcript}}"
-            ).apply(mapOf("transcript" to transcript)).text()
-            chunkSummaries += summarize(prompt)
+                "Update this chat memory with the new conversation. Preserve important names, facts, " +
+                    "preferences, decisions and unresolved tasks. Do not invent facts. " +
+                    "Return a concise summary in the user's language.\n\nPrevious memory:\n{{previous}}\n\nNew conversation:\n{{transcript}}"
+            ).apply(mapOf("previous" to merged.ifBlank { "(none)" }, "transcript" to transcript)).text()
+            val updated = summarize(prompt).trim()
+            if (updated.isBlank()) throw IllegalStateException("Summary was empty")
+            merged = updated
         }
-
-        val previous = state.summary.ifBlank { "(no summary yet)" }
-        val merged = summarize(
-            """
-            Merge these notes into one concise memory summary (max 250 words).
-            Keep important facts about the user, preferences, names, dates,
-            decisions and ongoing topics.
-            
-            Previous summary:
-            $previous
-            
-            New notes:
-            ${chunkSummaries.joinToString("\n")}
-            """.trimIndent()
-        )
 
         // Do not overwrite a user's edit or resurrect a deleted chat.
         db.withTransaction {

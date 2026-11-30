@@ -18,7 +18,7 @@ class FallbackRunner {
             val keys = keysFor(provider)
             if (keys.isEmpty()) continue
             val offset = startAt(provider).coerceAtLeast(0) % keys.size
-            repeat(3) { n ->
+            for (n in 0 until 3) {
                 val index = (offset + n) % keys.size
                 try {
                     val result = attempt(provider, keys[index])
@@ -28,7 +28,9 @@ class FallbackRunner {
                     throw e
                 } catch (e: ProviderException) {
                     // Never replay if any part of the answer reached the user.
-                    if (e.partialResponse || !e.retryable) throw e
+                    if (e.partialResponse) throw e
+                    if (e.skipProvider) { last = e; break }
+                    if (!e.retryable) throw e
                     last = e
                     onKeyFailure(provider, (index + 1) % keys.size)
                 }

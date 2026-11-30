@@ -88,4 +88,20 @@ class ChatStoreAndroidTest {
             assertEquals("", db.memoryStateDao().get(0)?.summary)
         } finally { db.close() }
     }
+
+    @Test fun firstTurnGetsSummaryAndRecentMessagesStayInContext() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
+        try {
+            val id = db.chatSessionDao().insert(ChatSessionEntity())
+            db.messageDao().insert(MessageEntity(sessionId = id, role = "user", content = "My name is Rina"))
+            db.messageDao().insert(MessageEntity(sessionId = id, role = "assistant", content = "Hello Rina"))
+            val memory = MemoryManager(db, AppPreferences(context))
+            memory.maybeSummarizeSession(id) { "Name: Rina" }
+            assertEquals("Name: Rina", db.memoryStateDao().get(id)?.summary)
+            assertEquals(2, db.memoryStateDao().get(id)?.summarizedCount)
+            assertTrue(memory.buildMessages(id).any { it.content == "My name is Rina" })
+            assertTrue(memory.buildMessages(id).any { it.content == "Hello Rina" })
+        } finally { db.close() }
+    }
 }

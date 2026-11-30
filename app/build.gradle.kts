@@ -14,8 +14,8 @@ android {
         // Android 11 (API 30) and above only.
         minSdk = 30
         targetSdk = 34
-        versionCode = 8
-        versionName = "2.5.0"
+        versionCode = 9
+        versionName = "2.6.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -92,6 +92,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
     implementation("com.google.code.gson:gson:2.11.0")
+    implementation("org.jsoup:jsoup:1.18.3")
 
     // Encrypted storage for API keys (AES-256-GCM via Android Keystore).
     implementation("androidx.security:security-crypto:1.1.0")

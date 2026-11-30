@@ -21,4 +21,11 @@ class LiveScreenAndroidTest {
         compose.onNodeWithText("Subtitles will appear here.").assertIsDisplayed()
         compose.onAllNodes(hasText("Pause") or hasText("Start live voice")).assertCountEquals(1)
     }
+
+    @Test fun liveCanBeMinimizedToInAppControl() {
+        compose.onNodeWithContentDescription("Live voice").performClick()
+        compose.onNodeWithContentDescription("Minimize live voice").performClick()
+        compose.onNodeWithText("Only while this app is open").assertIsDisplayed()
+        compose.onNodeWithText("End").performClick()
+    }
 }

@@ -45,6 +45,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import java.util.Locale
+import com.personalassistant.ui.voice.VoiceStyles
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.foundation.layout.heightIn
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -73,7 +76,7 @@ private val sttLanguages = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onProviders: () -> Unit, onMemory: () -> Unit) {
+fun SettingsScreen(onProviders: () -> Unit, onMemory: () -> Unit, voiceBusy: Boolean = false) {
     val app = remember { PersonalAssistantApp.instance() }
     val viewModel: SettingsViewModel = viewModel(
         factory = SettingsViewModel.factory(
@@ -85,6 +88,11 @@ fun SettingsScreen(onProviders: () -> Unit, onMemory: () -> Unit) {
     val state by viewModel.state.collectAsState()
     val voices by app.container.speaker.voices.collectAsState()
     val selectedVoice by app.container.prefs.voiceName.collectAsState(initial = "")
+    val selectedStyle by app.container.prefs.voiceStyle.collectAsState(initial = "natural")
+    val searchEngine by app.container.prefs.searchEngine.collectAsState(initial = "duckduckgo")
+    val autoSearch by app.container.prefs.autoSearch.collectAsState(initial = true)
+    val voiceScope = androidx.compose.runtime.rememberCoroutineScope()
+    var voiceStatus by remember { mutableStateOf("") }
     var showVoices by remember { mutableStateOf(false) }
     var nameDraft by remember(state.agentName) { mutableStateOf(state.agentName) }
     var promptDraft by remember(state.systemPrompt) { mutableStateOf(state.systemPrompt) }
@@ -178,23 +186,45 @@ fun SettingsScreen(onProviders: () -> Unit, onMemory: () -> Unit) {
                     Text("Assistant voice", style = MaterialTheme.typography.titleSmall)
                     Text("Choose from the device's installed text-to-speech voices. Languages and network requirements depend on the device.", style = MaterialTheme.typography.bodySmall)
                     Text(if (selectedVoice.isEmpty()) "System default" else selectedVoice, style = MaterialTheme.typography.bodySmall)
-                    OutlinedButton(onClick = { showVoices = true }) { Text("Choose voice") }
+                    OutlinedButton(onClick = { showVoices = true }) { Text("Choose device voice") }
+                    Text("Voice styles (pitch and speed of the selected device voice)", style = MaterialTheme.typography.labelLarge)
+                    VoiceStyles.all.forEach { style ->
+                        LanguageRow(style.label, selectedStyle == style.id) { viewModel.setVoiceStyle(style.id) }
+                    }
+                    if (voiceBusy) Text("Pause live voice before playing a preview.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(enabled = !voiceBusy, onClick = {
+                        voiceScope.launch {
+                            val speaker = app.container.speaker
+                            if (!speaker.awaitReady()) voiceStatus = "Text-to-speech is unavailable. Check Android speech settings."
+                            else {
+                                val bengali = state.sttLanguage.startsWith("bn")
+                                speaker.setLanguage(if (bengali) Locale("bn", "IN") else Locale.getDefault())
+                                speaker.selectVoice(selectedVoice)
+                                speaker.setStyle(selectedStyle)
+                                voiceStatus = "Playing voice preview…"
+                                speaker.speak(if (bengali) "নমস্কার, আমি আপনার সহকারী। কেমন আছেন?" else "Hello, I am your assistant. How can I help?",
+                                    onDone = { voiceScope.launch { voiceStatus = "Preview finished." } }, onError = { voiceScope.launch { voiceStatus = "Voice preview failed; check language and TTS settings." } })
+                            }
+                        }
+                    }) { Text("Preview voice") }
+                    if (voiceStatus.isNotBlank()) Text(voiceStatus, style = MaterialTheme.typography.bodySmall)
                 }
             }
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp)) {
-                    Text("Web search · Brave", style = MaterialTheme.typography.titleSmall)
-                    Text("Needs a separate Brave Search API key and plan. Checking sends a test query and may consume quota. When Search is enabled your question goes to Brave and result snippets go to the AI provider.", style = MaterialTheme.typography.bodySmall)
-                    if (state.searchKeySaved) Text("Search key saved securely.", style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(value = state.searchKeyInput, onValueChange = viewModel::setSearchKeyInput,
-                        label = { Text("Brave Search API key") }, visualTransformation = PasswordVisualTransformation(),
-                        singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Row {
-                        Button(onClick = viewModel::checkSearchKey, enabled = state.searchKeyInput.isNotBlank() && state.searchKeyStatus != "Checking…") { Text("Check") }
-                        if (state.searchKeyValid) TextButton(onClick = viewModel::saveSearchKey) { Text("Save") }
-                        if (state.searchKeySaved) TextButton(onClick = viewModel::removeSearchKey) { Text("Remove") }
+                    Text("Web search", style = MaterialTheme.typography.titleSmall)
+                    Text("No API key required. Search requests send your question to a public search engine; if it fails, other listed engines may also receive it. Snippets and links are sent to the AI provider. Public pages may block automated requests or change format.", style = MaterialTheme.typography.bodySmall)
+                    listOf("duckduckgo" to "DuckDuckGo", "google" to "Google", "brave" to "Brave").forEach { (id, label) ->
+                        LanguageRow(label, searchEngine == id) { viewModel.setSearchEngine(id) }
                     }
-                    if (state.searchKeyStatus.isNotBlank()) Text(state.searchKeyStatus, style = MaterialTheme.typography.bodySmall)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Automatically search when asked to search or find recent news", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        Switch(checked = autoSearch, onCheckedChange = viewModel::setAutoSearch)
+                    }
+                    if (state.searchKeySaved) {
+                        Text("An old Brave API key is saved but is not used by public search.", style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = viewModel::removeSearchKey) { Text("Remove old search key") }
+                    }
                 }
             }
 

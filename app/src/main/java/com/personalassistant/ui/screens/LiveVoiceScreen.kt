@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.platform.LocalContext
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -33,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Surface
@@ -51,6 +53,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -81,7 +85,7 @@ import kotlin.math.sin
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LiveVoiceScreen(onBack: () -> Unit) {
+fun LiveVoiceScreen(onBack: () -> Unit, onMinimize: () -> Unit, autoStart: Boolean = true) {
     val app = remember { PersonalAssistantApp.instance() }
     val viewModel: LiveVoiceViewModel = viewModel(
         factory = LiveVoiceViewModel.factory(
@@ -95,6 +99,9 @@ fun LiveVoiceScreen(onBack: () -> Unit) {
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    var minimizing by remember { mutableStateOf(false) }
+    fun minimize() { minimizing = true; onMinimize() }
+    BackHandler { minimize() }
 
     val micPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -108,6 +115,7 @@ fun LiveVoiceScreen(onBack: () -> Unit) {
 
     // Opening Live starts the continuous conversation after Android microphone consent.
     LaunchedEffect(Unit) {
+        if (!autoStart) return@LaunchedEffect
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) viewModel.start()
         else micPermission.launch(Manifest.permission.RECORD_AUDIO)
     }
@@ -116,7 +124,7 @@ fun LiveVoiceScreen(onBack: () -> Unit) {
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) viewModel.stop() }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer); viewModel.stop() }
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer); if (!minimizing) viewModel.stop() }
     }
 
     LaunchedEffect(state.error) {
@@ -131,6 +139,7 @@ fun LiveVoiceScreen(onBack: () -> Unit) {
         topBar = {
             TopAppBar(
                 title = { Text("Live voice", color = Color.White) },
+                actions = { IconButton(onClick = { minimize() }) { Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Minimize live voice", tint = Color.White) } },
                 navigationIcon = {
                     IconButton(onClick = {
                         viewModel.stop()
@@ -208,8 +217,11 @@ fun LiveVoiceScreen(onBack: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.height(8.dp))
+                if (state.liveState == LiveState.Speaking || state.liveState == LiveState.Thinking) {
+                    Button(onClick = viewModel::interruptAndListen) { Text("Interrupt and speak") }
+                }
                 FilterChip(selected = state.searchEnabled, onClick = { viewModel.setSearchEnabled(!state.searchEnabled) },
-                    label = { Text(if (state.searchEnabled) "Brave search on · transcript sent to Brave" else "Search off") })
+                    label = { Text(if (state.searchEnabled) "Search on · transcript sent to search engines" else "Search off (auto may apply)") })
                 if (state.liveState == LiveState.Idle) {
                     Button(onClick = { micPermission.launch(Manifest.permission.RECORD_AUDIO) }) {
                         Icon(Icons.Default.Mic, contentDescription = null)

@@ -24,7 +24,9 @@ data class MemoryUiState(
     val globalFacts: List<MemoryFactEntity> = emptyList(),
     val globalSummary: String = "",
     val bufferSize: Int = 12,
-    val messageCount: Int = 0
+    val messageCount: Int = 0,
+    val summarizedCount: Int = 0,
+    val recentMessages: List<com.personalassistant.data.db.MessageEntity> = emptyList()
 )
 
 class MemoryViewModel(
@@ -56,7 +58,9 @@ class MemoryViewModel(
                     MemoryUiState(sessions = sessions, activeSessionId = sessionId,
                         sessionFacts = sessionFacts, sessionSummary = sessionSummary?.summary.orEmpty(),
                         globalFacts = globalFacts, globalSummary = globalSummary?.summary.orEmpty(),
-                        bufferSize = bufferSize, messageCount = messages.size)
+                        bufferSize = bufferSize, messageCount = messages.size,
+                        summarizedCount = (sessionSummary?.summarizedCount ?: 0).coerceIn(0, messages.size),
+                        recentMessages = messages.takeLast(10))
                 }.collect { _state.value = it }
             }
         }

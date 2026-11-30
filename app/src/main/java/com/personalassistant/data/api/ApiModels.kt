@@ -64,5 +64,6 @@ class ProviderException(
     message: String,
     val statusCode: Int? = null,
     val partialResponse: Boolean = false,
-    val retryable: Boolean = true
+    val retryable: Boolean = true,
+    val skipProvider: Boolean = false
 ) : Exception(message)

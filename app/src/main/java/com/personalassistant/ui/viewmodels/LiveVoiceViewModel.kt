@@ -63,6 +63,12 @@ class LiveVoiceViewModel(
         loopJob = viewModelScope.launch { loop() }
     }
 
+    /** Manual interruption; this is not full-duplex voice activity detection. */
+    fun interruptAndListen() {
+        stop()
+        start()
+    }
+
     fun setSearchEnabled(enabled: Boolean) { _state.value = _state.value.copy(searchEnabled = enabled) }
 
     fun stop() {
@@ -155,12 +161,15 @@ class LiveVoiceViewModel(
     private suspend fun speakAndWait(text: String): Boolean {
         val chatLang = prefs.chatLanguage.first()
         val voiceName = prefs.voiceName.first()
-        val completed = kotlinx.coroutines.withTimeoutOrNull(60000) {
+        val voiceStyle = prefs.voiceStyle.first()
+        if (!speaker.awaitReady()) return false
+        val completed = kotlinx.coroutines.withTimeoutOrNull((text.length * 110L).coerceIn(60000L, 300000L)) {
             kotlinx.coroutines.suspendCancellableCoroutine<Boolean> { cont ->
                 speaker.setLanguage(
                     if (chatLang == "bn" || text.any { it in '\u0980'..'\u09FF' }) Locale("bn", "IN") else Locale.getDefault()
                 )
                 speaker.selectVoice(voiceName)
+                speaker.setStyle(voiceStyle)
                 speaker.speak(
                     text,
                     onStart = { if (cont.isActive) _state.value = _state.value.copy(micLevel = 0.7f) },

@@ -16,8 +16,9 @@ pricing and free-tier quotas change: check the provider before use.
   infer billing status or entitlement from all providers. Explicit selection overrides Auto.
   Catalogued free/paid labels are estimates, not a billing guarantee. Discovered model
   pricing is unknown. Provider APIs and model identifiers can change.
-- History and editable per-chat/global summaries use Room. Older messages are folded
-  into chunks by the selected model, which makes additional API calls. The request
+- History and editable per-chat/global summaries use Room. Each completed turn can trigger
+  summary calls to the selected model, which may add cost and consume rate limits. All
+  messages remain in the local archive even when summarization fails. The request
   uses LangChain4j ChatMemory, ContentRetriever, PromptTemplate and a streaming model
   adapter; the archive and lexical retriever remain local. Summarization runs in the
   background, and is retried on a later message if interrupted.
@@ -78,14 +79,18 @@ known suitable model is found, choose an accessible model manually instead of si
 using a different provider or a potentially paid model. If discovery is unavailable, Auto reports an error instead of guessing a model; an explicit model selection can still be used. A successful key check does not prove
 that every model is available to that account.
 
-The Search chip sends the question (up to 400 characters) to Brave Search and sends
-up to five result snippets to the selected AI provider as untrusted context. A separate
-Brave Search API key and an eligible plan are required in Settings; checks and searches
-may incur costs. Sources are listed, but full pages are not read and snippets can be
-incorrect or adversarial. Attachments and chat history are not sent to Brave. There is
-no DuckDuckGo or Google search integration. This app does
-not yet have screen vision, cross-app automation, notification stop controls, or OAuth
-connectors, and it cannot perform payments, enter credentials, or operate other apps.
+Public DuckDuckGo, Google and Brave search pages can be used without an API key. Search
+is best-effort: sites can change their HTML, return verification or block automated
+requests. The app never bypasses such verification and shows an error when no usable
+results are found. Search requests may send the question (up to 400 characters) to
+multiple engines in fallback order; snippets and links go to the AI provider. Search
+is triggered by the Search chip or, if auto-search is enabled, a small set of phrases
+such as "search" or "খুঁজে"; this is a heuristic, not an autonomous browser agent.
+Full pages are not read and snippets can be incorrect or adversarial. Attachments and
+chat history are not sent to the search engines. The user can disable auto-search in
+Settings. Screen vision, cross-app automation, background overlay service, automatic
+credential handling and OAuth connectors are not implemented.
+
 
 
 ## Chat controls and limits
@@ -96,7 +101,7 @@ a guarantee of chat access or pricing. The chat composer can attach UTF-8 text
 files up to 64 KB; their contents are saved in chat history and sent to the chosen
 AI provider. Images, PDFs and other binary files are not supported. Think is a
 prompt requesting a more careful response, not a provider-specific reasoning mode.
-Search supplies Brave snippets to the model when enabled; it requires its own key. Wake-word
+Search supplies public snippets to the model when enabled; no search key is required. Wake-word
 recognition works only in the foreground chat screen with mic permission and an
 available Android speech service; Bengali recognition depends on the device.
 
@@ -104,10 +109,14 @@ available Android speech service; Bengali recognition depends on the device.
 
 Opening the live voice screen starts listening after Android grants microphone permission.
 The conversation alternates listening, an AI request and device text-to-speech, then listens
-again; this is not Gemini's native low-latency audio streaming and does not support
-barging in while the assistant speaks. The optional live Search chip sends each spoken transcript to Brave (same separate key and cost as typed search). Pause stops it; leaving or backgrounding the screen
-stops the microphone. Settings lists voices reported by the installed Android TTS engine;
-availability, language support and network use depend on that engine and device.
+again. Four pitch/speed presets change the selected device TTS voice; they are not bundled
+human voices. A preview button is available. Long replies are queued in chunks. "Interrupt
+and speak" is a manual interruption, not automatic full-duplex barge-in. Back/minimize
+shows a control bubble only inside this app; leaving or backgrounding it stops the microphone.
+The bubble is not an overlay over other apps. Voice availability, language support and
+network use depend on the Android speech services. Auto-search phrases or the Search chip
+may send voice transcripts to public search engines as described above.
+
 
 Curated model IDs include entries checked against the community models.dev metadata at
 commit `90fb4ba8344fe2d623e8e18cbc68aa9efcc4b769`. They are suggestions, not a live

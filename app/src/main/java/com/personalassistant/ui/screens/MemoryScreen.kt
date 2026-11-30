@@ -111,8 +111,7 @@ fun MemoryScreen() {
                             "uses this to remember you across conversations."
                     } else {
                         "Memory for \"$chatTitle\" (${state.messageCount} messages). " +
-                            "Older messages are chunked and summarized automatically " +
-                            "to keep token usage low."
+                            "Full messages are saved locally. AI summary: ${state.summarizedCount} of ${state.messageCount} messages processed; summaries may omit details."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -135,9 +134,21 @@ fun MemoryScreen() {
                             }
                         }
                         Text(
-                            summary.ifBlank { "(No summary yet — it builds up automatically as you chat.)" },
+                            summary.ifBlank { "(No summary yet. Your messages are saved in chat history; summary generation needs a working provider and may take time.)" },
                             style = MaterialTheme.typography.bodyMedium
                         )
+                    }
+                }
+
+                if (!isGlobal && state.recentMessages.isNotEmpty()) {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text("Recently saved messages", style = MaterialTheme.typography.titleSmall)
+                            Text("Full archive is in Chat history. Showing the latest 10 messages.", style = MaterialTheme.typography.bodySmall)
+                            state.recentMessages.forEach { message ->
+                                Text("${if (message.role == "user") "You" else "Assistant"}: ${message.content.take(250)}${if (message.content.length > 250) "…" else ""}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
+                            }
+                        }
                     }
                 }
 
@@ -202,8 +213,7 @@ fun MemoryScreen() {
                             steps = 47
                         )
                         Text(
-                            "Older messages are chunked and summarized, so token " +
-                                "usage stays low no matter how long the chat gets.",
+                            "Recent messages are included alongside the summary. If summarization fails, unsummarized history remains and may use more tokens.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

@@ -71,4 +71,17 @@ class FallbackRunnerTest {
         } catch (e: ProviderException) { assertFalse(e.retryable) }
         assertEquals(1, attempts)
     }
+
+    @Test fun unavailableAutoModelSkipsProviderButPromotesOnlySuccessfulFallback() = runTest {
+        val calls = mutableListOf<String>()
+        val promoted = mutableListOf<String>()
+        val result = FallbackRunner().run(listOf("a", "b"), { listOf("key") }, { promoted.add(it) }) { id, _ ->
+            calls.add(id)
+            if (id == "a") throw ProviderException("no suitable model", retryable = false, skipProvider = true)
+            "ok"
+        }
+        assertEquals("ok", result)
+        assertEquals(listOf("a", "b"), calls)
+        assertEquals(listOf("b"), promoted)
+    }
 }

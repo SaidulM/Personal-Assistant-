@@ -38,6 +38,14 @@ class AppPreferences(private val context: Context) {
         it[WAKE_WORD] ?: false
     }
 
+    val searchEngine: Flow<String> = context.dataStore.data.map { it[SEARCH_ENGINE] ?: "duckduckgo" }
+    val autoSearch: Flow<Boolean> = context.dataStore.data.map { it[AUTO_SEARCH] ?: true }
+    suspend fun setSearchEngine(id: String) { if (id in listOf("duckduckgo", "google", "brave")) context.dataStore.edit { it[SEARCH_ENGINE] = id } }
+    suspend fun setAutoSearch(enabled: Boolean) { context.dataStore.edit { it[AUTO_SEARCH] = enabled } }
+
+    val voiceStyle: Flow<String> = context.dataStore.data.map { it[VOICE_STYLE] ?: "natural" }
+    suspend fun setVoiceStyle(id: String) { context.dataStore.edit { it[VOICE_STYLE] = id } }
+
     val voiceName: Flow<String> = context.dataStore.data.map { it[VOICE_NAME] ?: "" }
 
     suspend fun setVoiceName(name: String) { context.dataStore.edit { it[VOICE_NAME] = name } }
@@ -198,6 +206,9 @@ class AppPreferences(private val context: Context) {
         private val ACTIVE_SESSION = longPreferencesKey("active_session")
         private val AGENT_NAME = stringPreferencesKey("agent_name")
         private val WAKE_WORD = booleanPreferencesKey("wake_word")
+        private val SEARCH_ENGINE = stringPreferencesKey("public_search_engine")
+        private val AUTO_SEARCH = booleanPreferencesKey("automatic_search")
+        private val VOICE_STYLE = stringPreferencesKey("voice_style")
         private val VOICE_NAME = stringPreferencesKey("voice_name")
         private val TTS = booleanPreferencesKey("tts")
         private val TEMPERATURE = floatPreferencesKey("temperature")

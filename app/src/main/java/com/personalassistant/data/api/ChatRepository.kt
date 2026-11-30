@@ -10,7 +10,8 @@ import com.personalassistant.data.memory.MemoryManager
 import com.personalassistant.data.prefs.AppPreferences
 import com.personalassistant.data.prefs.SecureKeyStore
 import com.personalassistant.data.translate.Translator
-import com.personalassistant.data.search.BraveSearch
+import com.personalassistant.data.search.PublicWebSearch
+import com.personalassistant.data.search.SearchIntent
 import com.personalassistant.data.search.SearchGrounding
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +39,7 @@ class ChatRepository(
     private val db: AppDatabase,
     private val memory: MemoryManager,
     private val translator: Translator,
-    private val webSearch: BraveSearch
+    private val webSearch: PublicWebSearch
 ) {
 
     // Serialize background summary writes to avoid overlapping refreshes.
@@ -140,8 +141,9 @@ class ChatRepository(
 
         // Search receives only the question, not attached files or history.
         // The user message is saved first so a failed search doesn't erase it.
-        val results = if (search) webSearch.search(text.substringBefore("\n\n[Attached text file:").take(400),
-            keyStore.getBraveSearchKey()) else emptyList()
+        val searchQuery = text.substringBefore("\n\n[Attached text file:").take(400)
+        val shouldSearch = search || (prefs.autoSearch.first() && SearchIntent.requested(searchQuery))
+        val results = if (shouldSearch) webSearch.search(searchQuery, prefs.searchEngine.first()) else emptyList()
 
         // 2) Build the context (memory + recent chunks).
         val messages = memory.buildMessages(sessionId)
@@ -190,8 +192,8 @@ class ChatRepository(
             if (selection == AppPreferences.AUTO && prefs.discoveredAutoModel(providerId) == null) {
                 // Do not guess a possibly stale or billable catalog ID on discovery failure.
                 val ids = client.discoverModelIds(candidate, if (candidate.requiresKey) key else "")
-                    .getOrElse { throw ProviderException("Could not discover models for ${candidate.name}. Refresh in Providers or select a model manually.", retryable = false) }
-                if (ids.isEmpty()) throw ProviderException("${candidate.name} returned no models. Refresh or select a model manually.", retryable = false)
+                    .getOrElse { throw ProviderException("Could not discover models for ${candidate.name}. Refresh in Providers or select a model manually.") }
+                if (ids.isEmpty()) throw ProviderException("${candidate.name} returned no models. Refresh or select a model manually.", retryable = false, skipProvider = true)
                 val paid = prefs.paidAutoEnabled(providerId)
                 prefs.setDiscoveredAutoModel(providerId, AutoModelResolver.resolve(candidate, ids, paid), paid)
             }
@@ -199,7 +201,7 @@ class ChatRepository(
                 val autoId = prefs.discoveredAutoModel(providerId)
                 val paid = prefs.paidAutoEnabled(providerId)
                 if (autoId == null || autoId == AutoModelResolver.NO_KNOWN_MODEL || (!paid && !AutoModelResolver.isKnownFree(candidate, autoId))) {
-                    throw ProviderException("No known model for this Auto mode on ${candidate.name}. Open Providers, refresh models and select one manually.", retryable = false)
+                    throw ProviderException("No known model for this Auto mode on ${candidate.name}. Open Providers, refresh models and select one manually.", retryable = false, skipProvider = true)
                 }
                 autoId
             } else selection

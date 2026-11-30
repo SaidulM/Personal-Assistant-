@@ -105,7 +105,8 @@ import com.personalassistant.data.attachment.AttachmentText
 fun ChatScreen(
     onGoToProviders: () -> Unit,
     onGoToHistory: () -> Unit,
-    onGoToLive: () -> Unit
+    onGoToLive: () -> Unit,
+    liveVoiceActive: Boolean = false
 ) {
     val app = remember { PersonalAssistantApp.instance() }
     val viewModel: ChatViewModel = viewModel(
@@ -164,9 +165,9 @@ fun ChatScreen(
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, liveVoiceActive) {
         fun updateVisible() {
-            viewModel.setChatVisible(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED),
+            viewModel.setChatVisible(!liveVoiceActive && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED),
                 ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
         }
         val observer = LifecycleEventObserver { _, event ->
@@ -229,7 +230,7 @@ fun ChatScreen(
                     FilterChip(selected = thinking, onClick = { thinking = !thinking }, label = { Text("Think") }, leadingIcon = { Icon(Icons.Default.Psychology, null, Modifier.size(18.dp)) })
                     FilterChip(selected = searchWeb, onClick = { searchWeb = !searchWeb }, label = { Text("Search") }, leadingIcon = { Icon(Icons.Default.Search, null, Modifier.size(18.dp)) })
                 }
-                if (searchWeb) Text("Search sends your question to Brave; results and links go to the AI. Set a Brave Search API key in Settings.", modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelSmall)
+                Text("Search requests may send your question to public search engines; results go to the AI. Configure auto-search in Settings.", modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelSmall)
                 if (attachment != null) {
                     Row(modifier = Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Text file: ${attachment!!.first} · sent to provider", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
@@ -246,19 +247,23 @@ fun ChatScreen(
                 wakeWordActive = state.wakeWordActive,
                 agentName = state.agentName,
                 hasAttachment = attachment != null,
-                canSend = state.hasProvider && state.activeSessionId != 0L,
+                canSend = state.hasProvider && state.activeSessionId != 0L && !liveVoiceActive,
                 onAttach = { filePicker.launch(arrayOf("text/*", "application/json", "application/xml")) },
                 onLive = onGoToLive,
                 onMicClick = {
+                    if (liveVoiceActive) {
+                        scope.launch { snackbar.showSnackbar("Pause live voice before using dictation.") }
+                    } else {
                     val granted = ContextCompat.checkSelfPermission(
                         context, Manifest.permission.RECORD_AUDIO
                     ) == PackageManager.PERMISSION_GRANTED
                     if (state.isListening) viewModel.stopTranscribing()
                     else if (granted) startTranscription() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                    }
                 },
                 onSend = onSend@ {
                     if (searchWeb && input.isBlank()) {
-                        scope.launch { snackbar.showSnackbar("Enter a question for web search; attachments are not sent to Brave.") }
+                        scope.launch { snackbar.showSnackbar("Enter a question for web search; attachments are not sent to search engines.") }
                         return@onSend
                     }
                     val selected = attachment
