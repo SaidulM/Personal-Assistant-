@@ -2,6 +2,7 @@ package com.personalassistant.data.api
 
 import com.personalassistant.data.agent.FallbackRunner
 import com.personalassistant.data.agent.ThinkingMode
+import com.personalassistant.data.agent.TurnGate
 import com.personalassistant.data.agent.langChainStream
 import com.personalassistant.data.db.AppDatabase
 import com.personalassistant.data.db.ChatSessionEntity
@@ -47,6 +48,7 @@ class ChatRepository(
     private val memoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val summaryMutex = Mutex()
     private val chatStore = ChatStore(db)
+    private val turnGate = TurnGate()
 
     // -----------------------------------------------------------------------
     // Sessions / history
@@ -127,6 +129,12 @@ class ChatRepository(
         thinking: Boolean = false,
         search: Boolean = false,
         onToken: (String) -> Unit
+    ): String = turnGate.run {
+        sendUserMessageLocked(sessionId, text, thinking, search, onToken)
+    }
+
+    private suspend fun sendUserMessageLocked(
+        sessionId: Long, text: String, thinking: Boolean, search: Boolean, onToken: (String) -> Unit
     ): String {
         val provider = activeProvider()
         val model = activeModel(provider)
