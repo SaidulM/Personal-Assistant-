@@ -302,8 +302,10 @@ class ProviderClient {
 
     /** Some newer reasoning models reject sampling parameters. */
     private fun compatibleTemperature(provider: Provider, model: String, value: Double): Double? {
-        if (provider.id == "openai" && (model.startsWith("gpt-5") || model.startsWith("gpt-6") || model.startsWith("o1") || model.startsWith("o3") || model.startsWith("o4"))) return null
-        if (provider.id == "anthropic" && Regex("^claude-(opus|sonnet|haiku)-5").containsMatchIn(model)) return null
+        val openAiModel = if (provider.id == "openai") model else if (provider.id == "openrouter" && model.startsWith("openai/")) model.removePrefix("openai/") else ""
+        val claudeModel = if (provider.id == "anthropic") model else if (provider.id == "openrouter" && model.startsWith("anthropic/")) model.removePrefix("anthropic/") else ""
+        if (openAiModel.startsWith("gpt-5") || openAiModel.startsWith("gpt-6") || openAiModel.startsWith("o1") || openAiModel.startsWith("o3") || openAiModel.startsWith("o4")) return null
+        if (Regex("^claude-(opus|sonnet|haiku)-5").containsMatchIn(claudeModel)) return null
         return value
     }
 
