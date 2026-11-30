@@ -196,7 +196,7 @@ class ChatViewModel(
     // Sending (streaming)
     // -----------------------------------------------------------------------
 
-    fun send(text: String, thinking: Boolean = false) {
+    fun send(text: String, thinking: Boolean = false, search: Boolean = false) {
         val trimmed = text.trim()
         if (trimmed.isEmpty() || _state.value.isLoading) return
         val sessionId = _state.value.activeSessionId
@@ -208,7 +208,7 @@ class ChatViewModel(
             _state.value = _state.value.copy(isLoading = true, error = null, streamingText = "")
             updateWakeListening()
             try {
-                val reply = repository.sendUserMessage(sessionId, trimmed, thinking) { chunk ->
+                val reply = repository.sendUserMessage(sessionId, trimmed, thinking, search) { chunk ->
                     if (generation == sendGeneration) _state.value = _state.value.copy(
                         streamingText = _state.value.streamingText + chunk
                     )
@@ -216,6 +216,9 @@ class ChatViewModel(
                 if (generation != sendGeneration) return@launch
                 _state.value = _state.value.copy(streamingText = "")
                 if (prefs.ttsEnabled.first()) {
+                    val voiceName = prefs.voiceName.first()
+                    speaker.setLanguage(if (reply.any { it in '\u0980'..'\u09FF' }) java.util.Locale("bn", "IN") else java.util.Locale.getDefault())
+                    speaker.selectVoice(voiceName)
                     kotlinx.coroutines.withTimeoutOrNull(60000) {
                         kotlinx.coroutines.suspendCancellableCoroutine<Unit> { cont ->
                             speaker.speak(reply, onDone = { if (cont.isActive) cont.resume(Unit) {} })

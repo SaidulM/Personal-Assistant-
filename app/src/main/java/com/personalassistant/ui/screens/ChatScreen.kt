@@ -121,7 +121,7 @@ fun ChatScreen(
     val scope = rememberCoroutineScope()
     var input by remember { mutableStateOf("") }
     var showModelMenu by remember { mutableStateOf(false) }
-    var showWebSearch by remember { mutableStateOf(false) }
+    var searchWeb by remember { mutableStateOf(false) }
     var thinking by remember { mutableStateOf(false) }
     var attachment by remember { mutableStateOf<Pair<String, String>?>(null) }
     val context = LocalContext.current
@@ -184,10 +184,6 @@ fun ChatScreen(
         }
     }
 
-    if (showWebSearch) {
-        WebSearchDialog(onDismiss = { showWebSearch = false })
-    }
-
     if (showModelMenu) {
         ModelPickerMenu(onDismiss = { showModelMenu = false }, onPick = { providerId, modelId ->
             viewModel.switchProviderModel(providerId, modelId)
@@ -231,8 +227,9 @@ fun ChatScreen(
                         Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Change model")
                     }
                     FilterChip(selected = thinking, onClick = { thinking = !thinking }, label = { Text("Think") }, leadingIcon = { Icon(Icons.Default.Psychology, null, Modifier.size(18.dp)) })
-                    IconButton(onClick = { showWebSearch = true }) { Icon(Icons.Default.Search, "Search in browser") }
+                    FilterChip(selected = searchWeb, onClick = { searchWeb = !searchWeb }, label = { Text("Search") }, leadingIcon = { Icon(Icons.Default.Search, null, Modifier.size(18.dp)) })
                 }
+                if (searchWeb) Text("Search sends your question to Brave; results and links go to the AI. Set a Brave Search API key in Settings.", modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelSmall)
                 if (attachment != null) {
                     Row(modifier = Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Text file: ${attachment!!.first} · sent to provider", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
@@ -259,14 +256,18 @@ fun ChatScreen(
                     if (state.isListening) viewModel.stopTranscribing()
                     else if (granted) startTranscription() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
                 },
-                onSend = {
+                onSend = onSend@ {
+                    if (searchWeb && input.isBlank()) {
+                        scope.launch { snackbar.showSnackbar("Enter a question for web search; attachments are not sent to Brave.") }
+                        return@onSend
+                    }
                     val selected = attachment
                     val message = if (selected == null) input else buildString {
                         if (input.isNotBlank()) append(input).append("\n\n")
                         append("[Attached text file: ").append(selected.first).append("]\n")
                         append(selected.second)
                     }
-                    viewModel.send(message, thinking)
+                    viewModel.send(message, thinking, searchWeb)
                     input = ""
                     attachment = null
                 }
@@ -501,40 +502,12 @@ private fun InputBar(
 }
 
 @Composable
-private fun WebSearchDialog(onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    var query by remember { mutableStateOf("") }
-    val openSearch: (String) -> Unit = { base ->
-        val url = base + Uri.encode(query.trim())
-        try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { }
-        onDismiss()
-    }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Web search") },
-        text = {
-            Column {
-                Text("This opens a browser. Results are not automatically sent to the assistant.")
-                OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text("Search query") })
-            }
-        },
-        confirmButton = {
-            Row {
-                TextButton(enabled = query.isNotBlank(), onClick = { openSearch("https://search.brave.com/search?q=") }) { Text("Brave") }
-                TextButton(enabled = query.isNotBlank(), onClick = { openSearch("https://duckduckgo.com/?q=") }) { Text("DuckDuckGo") }
-                TextButton(enabled = query.isNotBlank(), onClick = { openSearch("https://www.google.com/search?q=") }) { Text("Google") }
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
-}
-
-@Composable
 private fun ModelPickerMenu(onDismiss: () -> Unit, onPick: (String, String) -> Unit) {
     val app = remember { PersonalAssistantApp.instance() }
     val configured = remember { app.container.repository.configuredProviders() }
     val results = remember { mutableStateMapOf<String, Result<List<String>>>() }
     var filter by remember { mutableStateOf("") }
+    var showAll by remember { mutableStateOf(false) }
     LaunchedEffect(configured) {
         configured.forEach { provider ->
             launch {
@@ -549,13 +522,14 @@ private fun ModelPickerMenu(onDismiss: () -> Unit, onPick: (String, String) -> U
         text = {
             Column {
                 OutlinedTextField(value = filter, onValueChange = { filter = it }, label = { Text("Find model") }, singleLine = true)
-                Text("Provider lists do not guarantee chat access or pricing.", style = MaterialTheme.typography.bodySmall)
+                Text("Recommended first. Provider lists do not guarantee chat access or pricing; change Auto mode in Providers.", style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { showAll = !showAll }) { Text(if (showAll) "Recommended only" else "Show all returned IDs") }
                 LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
                     configured.forEach { provider ->
                         item(key = "header-${provider.id}") {
                             Text(provider.name, modifier = Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleSmall)
                             TextButton(onClick = { onPick(provider.id, AppPreferences.AUTO) }) {
-                                Text("Auto — ${if (provider.bestFreeModel() != null) "known free when available" else "default, may be paid"}")
+                                Text("Auto — provider preference")
                             }
                         }
                         val result = results[provider.id]
@@ -563,7 +537,10 @@ private fun ModelPickerMenu(onDismiss: () -> Unit, onPick: (String, String) -> U
                             result == null -> item(key = "load-${provider.id}") { Text("Loading live models…") }
                             result.isFailure -> item(key = "error-${provider.id}") { Text("Could not fetch models. Open Providers to retry.", color = MaterialTheme.colorScheme.error) }
                             else -> {
-                                val live = result.getOrNull().orEmpty().filter { it.contains(filter, ignoreCase = true) }
+                                val all = result.getOrNull().orEmpty()
+                                val recommended = com.personalassistant.data.api.AutoModelResolver.recommended(provider, all)
+                                val live = (if (showAll || filter.isNotBlank()) recommended + all.filter { it !in recommended } else recommended)
+                                    .filter { it.contains(filter, ignoreCase = true) }
                                 if (live.isEmpty()) item(key = "empty-${provider.id}") { Text("No matching models returned.") }
                                 items(live, key = { "${provider.id}-$it" }) { id ->
                                     val known = provider.modelById(id)

@@ -135,6 +135,7 @@ fun ProviderSetupScreen() {
                     onRemoveKey = { viewModel.removeKey(state.provider.id, it) },
                     onMoveKey = { from, to -> viewModel.moveKey(state.provider.id, from, to) },
                     onSelectModel = { viewModel.selectModel(state.provider.id, it) },
+                    onPaidAuto = { viewModel.setPaidAuto(state.provider.id, it) },
                     onSetActive = { viewModel.setActive(state.provider.id) },
                     onRefreshModels = { viewModel.fetchLiveModels(state.provider.id) }
                 )
@@ -153,10 +154,12 @@ private fun ProviderCard(
     onRemoveKey: (String) -> Unit,
     onMoveKey: (Int, Int) -> Unit,
     onSelectModel: (String) -> Unit,
+    onPaidAuto: (Boolean) -> Unit,
     onSetActive: () -> Unit,
     onRefreshModels: () -> Unit
 ) {
     var expanded by remember { mutableStateOf(state.savedKeys.isNotEmpty()) }
+    var showAllModels by remember { mutableStateOf(false) }
     val provider = state.provider
     val configured = state.savedKeys.isNotEmpty()
 
@@ -297,10 +300,14 @@ private fun ProviderCard(
                 if (configured) {
                     Spacer(Modifier.height(12.dp))
                     Text("Model", style = MaterialTheme.typography.titleSmall)
-                    Text("Auto uses a known free model available from this provider when possible. Prices and access can change.", style = MaterialTheme.typography.bodySmall)
+                    Text("Auto chooses from known models in the provider list. Subscription or API billing cannot be detected reliably; prices and access may change.", style = MaterialTheme.typography.bodySmall)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Allow paid model for Auto (may incur API charges)", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        Switch(checked = state.paidAutoEnabled, onCheckedChange = onPaidAuto)
+                    }
                     OutlinedButton(onClick = onRefreshModels, enabled = !state.isFetchingModels) { Text("Refresh available models") }
                     ModelRow(
-                        label = "Auto — ${if (provider.bestFreeModel() != null) "known free when available" else "default, may be paid"}",
+                        label = "Auto — ${if (state.paidAutoEnabled) "best known available (paid allowed)" else "known free only"}",
                         selected = state.selectedModelId == AppPreferences.AUTO,
                         onClick = { onSelectModel(AppPreferences.AUTO) }
                     )
@@ -311,10 +318,17 @@ private fun ProviderCard(
                     if (state.hasFetchedModels && state.liveModelIds.isEmpty()) {
                         Text("The provider returned no models for this account.", style = MaterialTheme.typography.bodySmall)
                     }
-                    state.displayModels().filter { state.hasFetchedModels && it.id in state.liveModelIds }.forEach { model ->
+                    Text("Recommended known chat models", style = MaterialTheme.typography.labelLarge)
+                    val recommended = com.personalassistant.data.api.AutoModelResolver.recommended(provider, state.liveModelIds)
+                    val visibleIds = if (showAllModels) recommended + state.liveModelIds.filter { it !in recommended } else recommended
+                    if (state.hasFetchedModels && recommended.isEmpty()) Text("No known recommended model in this list; use Show all to choose manually.", style = MaterialTheme.typography.bodySmall)
+                    if (state.hasFetchedModels && state.liveModelIds.size > recommended.size) {
+                        TextButton(onClick = { showAllModels = !showAllModels }) { Text(if (showAllModels) "Show recommended only" else "Show all returned IDs (${state.liveModelIds.size})") }
+                    }
+                    visibleIds.map { id -> provider.modelById(id) ?: com.personalassistant.data.api.ModelInfo(id, id, false) }.forEach { model ->
                         ModelRow(
                             label = model.displayName,
-                            isFree = if (provider.models.any { it.id == model.id }) model.isFree else null,
+                            isFree = if (provider.models.any { it.id == model.id }) model.isFree else if (model.id.endsWith(":free", true)) true else null,
                             contextWindow = model.contextWindow,
                             selected = state.selectedModelId == model.id,
                             onClick = { onSelectModel(model.id) }

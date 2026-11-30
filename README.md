@@ -10,8 +10,10 @@ pricing and free-tier quotas change: check the provider before use.
   Bengali recognition and TTS depend on the device's installed services, language
   packs and connectivity. Wake-word listening is active only while the chat screen
   is open and microphone permission is granted; it is not a background hotword service.
-- Save multiple provider keys through Check → Save. Auto prefers a catalogued free
-  model where available and otherwise uses the provider's default, which may be paid.
+- Save multiple provider keys through Check → Save. Auto defaults to known free models.
+  Enable paid Auto separately for a provider if you accept possible API charges. A
+  consumer subscription does not necessarily include API usage; the app cannot reliably
+  infer billing status or entitlement from all providers. Explicit selection overrides Auto.
   Catalogued free/paid labels are estimates, not a billing guarantee. Discovered model
   pricing is unknown. Provider APIs and model identifiers can change.
 - History and editable per-chat/global summaries use Room. Older messages are folded
@@ -71,14 +73,18 @@ images or device content unless those are explicitly supplied through a supporte
 ## Provider selection and web search
 
 Saving a checked API key activates that provider. Auto model selection prefers a
-known free model in its latest discovered model list. If discovery succeeds but no
+known free model in its latest discovered model list; paid Auto requires explicit opt-in. If discovery succeeds but no
 known suitable model is found, choose an accessible model manually instead of silently
 using a different provider or a potentially paid model. If discovery is unavailable,
 the catalog default is used and may be outdated. A successful key check does not prove
 that every model is available to that account.
 
-The chat search button opens Brave, DuckDuckGo or Google in the device browser with a
-user-entered query. The browser results are not read by the assistant. This app does
+The Search chip sends the question (up to 400 characters) to Brave Search and sends
+up to five result snippets to the selected AI provider as untrusted context. A separate
+Brave Search API key and an eligible plan are required in Settings; checks and searches
+may incur costs. Sources are listed, but full pages are not read and snippets can be
+incorrect or adversarial. Attachments and chat history are not sent to Brave. There is
+no DuckDuckGo or Google search integration. This app does
 not yet have screen vision, cross-app automation, notification stop controls, or OAuth
 connectors, and it cannot perform payments, enter credentials, or operate other apps.
 
@@ -91,6 +97,15 @@ a guarantee of chat access or pricing. The chat composer can attach UTF-8 text
 files up to 64 KB; their contents are saved in chat history and sent to the chosen
 AI provider. Images, PDFs and other binary files are not supported. Think is a
 prompt requesting a more careful response, not a provider-specific reasoning mode.
-Search opens the browser and does not provide results to the model. Wake-word
+Search supplies Brave snippets to the model when enabled; it requires its own key. Wake-word
 recognition works only in the foreground chat screen with mic permission and an
 available Android speech service; Bengali recognition depends on the device.
+
+## Live voice
+
+Opening the live voice screen starts listening after Android grants microphone permission.
+The conversation alternates listening, an AI request and device text-to-speech, then listens
+again; this is not Gemini's native low-latency audio streaming and does not support
+barging in while the assistant speaks. Pause stops it; leaving or backgrounding the screen
+stops the microphone. Settings lists voices reported by the installed Android TTS engine;
+availability, language support and network use depend on that engine and device.

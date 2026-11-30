@@ -14,8 +14,8 @@ android {
         // Android 11 (API 30) and above only.
         minSdk = 30
         targetSdk = 34
-        versionCode = 7
-        versionName = "2.4.1"
+        versionCode = 8
+        versionName = "2.5.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -78,6 +78,7 @@ dependencies {
     implementation("dev.langchain4j:langchain4j-core:0.36.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:rules:1.6.1")
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     androidTestImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")

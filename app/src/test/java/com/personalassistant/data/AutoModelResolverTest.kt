@@ -24,4 +24,21 @@ class AutoModelResolverTest {
     @Test fun paidProvidersDontChooseUnlistedDefault() {
         assertEquals(AutoModelResolver.NO_KNOWN_MODEL, AutoModelResolver.resolve(ProviderCatalog.byId("openai")!!, listOf("gpt-other")))
     }
+
+    @Test fun paidAutoRequiresExplicitOptInAndUsesAvailableCuratedBest() {
+        val p = ProviderCatalog.byId("gemini")!!
+        val models = listOf("gemini-2.5-pro", "gemini-2.5-flash")
+        assertEquals("gemini-2.5-flash", AutoModelResolver.resolve(p, models))
+        assertEquals("gemini-2.5-pro", AutoModelResolver.resolve(p, models, paidOptIn = true))
+    }
+    @Test fun paidOnlyProviderIsNotAutoSelectedWithoutConsent() {
+        val p = ProviderCatalog.byId("openai")!!
+        assertEquals(AutoModelResolver.NO_KNOWN_MODEL, AutoModelResolver.resolve(p, listOf("gpt-4.1")))
+        assertEquals("gpt-4.1", AutoModelResolver.resolve(p, listOf("gpt-4.1"), true))
+    }
+    @Test fun recommendationsExcludeUnavailableAndUnknownIds() {
+        val p = ProviderCatalog.byId("gemini")!!
+        assertEquals(listOf("gemini-2.5-flash", "gemini-2.5-pro"),
+            AutoModelResolver.recommended(p, listOf("image-only", "gemini-2.5-pro", "gemini-2.5-flash")))
+    }
 }

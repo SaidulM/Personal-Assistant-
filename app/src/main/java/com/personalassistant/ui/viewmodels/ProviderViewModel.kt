@@ -24,6 +24,7 @@ data class ProviderUiState(
     val checkState: CheckState = CheckState.Idle,
     val selectedModelId: String = AppPreferences.AUTO,
     val isActive: Boolean = false,
+    val paidAutoEnabled: Boolean = false,
     /** Live models fetched from the provider (empty = not fetched yet). */
     val liveModelIds: List<String> = emptyList(),
     val isFetchingModels: Boolean = false,
@@ -72,6 +73,7 @@ class ProviderViewModel(
                     checkState = existing?.checkState ?: CheckState.Idle,
                     selectedModelId = prefs.selectedModel(provider.id),
                     isActive = provider.id == activeId,
+                    paidAutoEnabled = prefs.paidAutoEnabled(provider.id),
                     liveModelIds = existing?.liveModelIds ?: emptyList(),
                     isFetchingModels = existing?.isFetchingModels ?: false,
                     hasFetchedModels = existing?.hasFetchedModels ?: false,
@@ -128,7 +130,7 @@ class ProviderViewModel(
         viewModelScope.launch {
             val result = client.discoverModelIds(current.provider, key)
             result.onSuccess { ids ->
-                if (ids.isNotEmpty()) prefs.setDiscoveredAutoModel(providerId, AutoModelResolver.resolve(current.provider, ids))
+                if (ids.isNotEmpty()) prefs.setDiscoveredAutoModel(providerId, AutoModelResolver.resolve(current.provider, ids, prefs.paidAutoEnabled(providerId)))
                 update(providerId) { it.copy(liveModelIds = ids, isFetchingModels = false, hasFetchedModels = true, modelError = null) }
             }.onFailure { error ->
                 update(providerId) { it.copy(liveModelIds = emptyList(), isFetchingModels = false, hasFetchedModels = false, modelError = error.message ?: "Model discovery failed.") }
@@ -163,6 +165,17 @@ class ProviderViewModel(
     fun removeKey(providerId: String, key: String) {
         keyStore.removeKey(providerId, key)
         refresh()
+    }
+
+    fun setPaidAuto(providerId: String, enabled: Boolean) {
+        viewModelScope.launch {
+            prefs.setPaidAutoEnabled(providerId, enabled)
+            val current = _states.value.firstOrNull { it.provider.id == providerId }
+            if (current != null && current.liveModelIds.isNotEmpty()) {
+                prefs.setDiscoveredAutoModel(providerId, AutoModelResolver.resolve(current.provider, current.liveModelIds, enabled))
+            }
+            refreshStates()
+        }
     }
 
     fun selectModel(providerId: String, modelId: String) {

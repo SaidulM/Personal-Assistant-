@@ -1,6 +1,9 @@
 package com.personalassistant.ui.screens
 
 import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
+import androidx.compose.ui.platform.LocalContext
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -90,6 +93,7 @@ fun LiveVoiceScreen(onBack: () -> Unit) {
     val state by viewModel.state.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     val micPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -99,6 +103,12 @@ fun LiveVoiceScreen(onBack: () -> Unit) {
         } else {
             scope.launch { snackbar.showSnackbar("Microphone permission is needed for live voice.") }
         }
+    }
+
+    // Opening Live starts the continuous conversation after Android microphone consent.
+    LaunchedEffect(Unit) {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) viewModel.start()
+        else micPermission.launch(Manifest.permission.RECORD_AUDIO)
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -148,7 +158,7 @@ fun LiveVoiceScreen(onBack: () -> Unit) {
             ) {
                 Text(
                     when (state.liveState) {
-                        LiveState.Idle -> "Tap the mic to start talking"
+                        LiveState.Idle -> "Live voice paused"
                         LiveState.Listening -> "Listening…"
                         LiveState.Thinking -> "Thinking…"
                         LiveState.Speaking -> "${state.agentName} is speaking"
@@ -205,7 +215,7 @@ fun LiveVoiceScreen(onBack: () -> Unit) {
                 } else {
                     Button(onClick = { viewModel.stop() }) {
                         Icon(Icons.Default.Close, contentDescription = null)
-                        Spacer(Modifier.width(8.dp)); Text("Stop")
+                        Spacer(Modifier.width(8.dp)); Text("Pause")
                     }
                 }
             }

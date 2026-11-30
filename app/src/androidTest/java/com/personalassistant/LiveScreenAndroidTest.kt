@@ -1,6 +1,11 @@
 package com.personalassistant
 
+import android.Manifest
+import androidx.test.rule.GrantPermissionRule
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodes
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -9,11 +14,12 @@ import org.junit.Rule
 import org.junit.Test
 
 class LiveScreenAndroidTest {
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule(order = 0) val permission = GrantPermissionRule.grant(Manifest.permission.RECORD_AUDIO)
+    @get:Rule(order = 1) val compose = createAndroidComposeRule<MainActivity>()
 
     @Test fun liveControlsAndSubtitleAreaAreVisible() {
         compose.onNodeWithContentDescription("Live voice").performClick()
         compose.onNodeWithText("Subtitles will appear here.").assertIsDisplayed()
-        compose.onNodeWithText("Start live voice").assertIsDisplayed()
+        compose.onAllNodes(hasText("Pause") or hasText("Start live voice")).assertCountEquals(1)
     }
 }

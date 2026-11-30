@@ -76,6 +76,12 @@ class SecureKeyStore(context: Context) {
         prefs.edit().clear().apply()
     }
 
+    fun getBraveSearchKey(): String = prefs.getString("brave_search_api_key", "").orEmpty()
+
+    fun setBraveSearchKey(key: String) { prefs.edit().putString("brave_search_api_key", key.trim()).apply() }
+
+    fun removeBraveSearchKey() { prefs.edit().remove("brave_search_api_key").apply() }
+
     /** Provider ids that have at least one saved key. */
     fun configuredProviderIds(): Set<String> =
         prefs.all.keys

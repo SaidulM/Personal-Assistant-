@@ -38,6 +38,20 @@ class AppPreferences(private val context: Context) {
         it[WAKE_WORD] ?: false
     }
 
+    val voiceName: Flow<String> = context.dataStore.data.map { it[VOICE_NAME] ?: "" }
+
+    suspend fun setVoiceName(name: String) { context.dataStore.edit { it[VOICE_NAME] = name } }
+
+    suspend fun paidAutoEnabled(providerId: String): Boolean =
+        context.dataStore.data.first()[booleanPreferencesKey("paid_auto_$providerId")] ?: false
+
+    suspend fun setPaidAutoEnabled(providerId: String, enabled: Boolean) {
+        context.dataStore.edit {
+            it[booleanPreferencesKey("paid_auto_$providerId")] = enabled
+            it.remove(stringPreferencesKey("auto_model_$providerId"))
+        }
+    }
+
     val ttsEnabled: Flow<Boolean> = context.dataStore.data.map {
         it[TTS] ?: false
     }
@@ -179,6 +193,7 @@ class AppPreferences(private val context: Context) {
         private val ACTIVE_SESSION = longPreferencesKey("active_session")
         private val AGENT_NAME = stringPreferencesKey("agent_name")
         private val WAKE_WORD = booleanPreferencesKey("wake_word")
+        private val VOICE_NAME = stringPreferencesKey("voice_name")
         private val TTS = booleanPreferencesKey("tts")
         private val TEMPERATURE = floatPreferencesKey("temperature")
         private val SYSTEM_PROMPT = stringPreferencesKey("system_prompt")

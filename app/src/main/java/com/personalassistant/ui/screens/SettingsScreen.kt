@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +45,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.layout.heightIn
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.personalassistant.PersonalAssistantApp
 import com.personalassistant.ui.viewmodels.SettingsViewModel
@@ -75,10 +78,14 @@ fun SettingsScreen(onProviders: () -> Unit, onMemory: () -> Unit) {
     val viewModel: SettingsViewModel = viewModel(
         factory = SettingsViewModel.factory(
             app.container.prefs,
-            app.container.keyStore
+            app.container.keyStore,
+            app.container.search
         )
     )
     val state by viewModel.state.collectAsState()
+    val voices by app.container.speaker.voices.collectAsState()
+    val selectedVoice by app.container.prefs.voiceName.collectAsState(initial = "")
+    var showVoices by remember { mutableStateOf(false) }
     var nameDraft by remember(state.agentName) { mutableStateOf(state.agentName) }
     var promptDraft by remember(state.systemPrompt) { mutableStateOf(state.systemPrompt) }
     var confirmRemoveKeys by remember { mutableStateOf(false) }
@@ -163,6 +170,31 @@ fun SettingsScreen(onProviders: () -> Unit, onMemory: () -> Unit) {
                             onCheckedChange = viewModel::setTtsEnabled
                         )
                     }
+                }
+            }
+
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text("Assistant voice", style = MaterialTheme.typography.titleSmall)
+                    Text("Choose from the device's installed text-to-speech voices. Languages and network requirements depend on the device.", style = MaterialTheme.typography.bodySmall)
+                    Text(if (selectedVoice.isEmpty()) "System default" else selectedVoice, style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = { showVoices = true }) { Text("Choose voice") }
+                }
+            }
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Text("Web search · Brave", style = MaterialTheme.typography.titleSmall)
+                    Text("Needs a separate Brave Search API key and plan. Checking sends a test query and may consume quota. When Search is enabled your question goes to Brave and result snippets go to the AI provider.", style = MaterialTheme.typography.bodySmall)
+                    if (state.searchKeySaved) Text("Search key saved securely.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(value = state.searchKeyInput, onValueChange = viewModel::setSearchKeyInput,
+                        label = { Text("Brave Search API key") }, visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Row {
+                        Button(onClick = viewModel::checkSearchKey, enabled = state.searchKeyInput.isNotBlank() && state.searchKeyStatus != "Checking…") { Text("Check") }
+                        if (state.searchKeyValid) TextButton(onClick = viewModel::saveSearchKey) { Text("Save") }
+                        if (state.searchKeySaved) TextButton(onClick = viewModel::removeSearchKey) { Text("Remove") }
+                    }
+                    if (state.searchKeyStatus.isNotBlank()) Text(state.searchKeyStatus, style = MaterialTheme.typography.bodySmall)
                 }
             }
 
@@ -300,6 +332,21 @@ fun SettingsScreen(onProviders: () -> Unit, onMemory: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+    }
+
+    if (showVoices) {
+        AlertDialog(onDismissRequest = { showVoices = false }, title = { Text("Choose assistant voice") },
+            text = {
+                Column(modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                    LanguageRow("System default", selectedVoice.isEmpty()) { viewModel.setVoiceName(""); showVoices = false }
+                    if (voices.isEmpty()) Text("No voices reported yet. Install or enable a text-to-speech engine in Android settings.")
+                    voices.forEach { voice ->
+                        LanguageRow("${voice.locale} · ${voice.name}${if (voice.networkRequired) " · network" else ""}", selectedVoice == voice.name) {
+                            viewModel.setVoiceName(voice.name); showVoices = false
+                        }
+                    }
+                }
+            }, confirmButton = { TextButton(onClick = { showVoices = false }) { Text("Close") } })
     }
 
     if (confirmRemoveKeys) {

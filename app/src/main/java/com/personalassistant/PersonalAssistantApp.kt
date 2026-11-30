@@ -9,6 +9,7 @@ import com.personalassistant.data.memory.MemoryManager
 import com.personalassistant.data.prefs.AppPreferences
 import com.personalassistant.data.prefs.SecureKeyStore
 import com.personalassistant.data.translate.Translator
+import com.personalassistant.data.search.BraveSearch
 import com.personalassistant.data.update.UpdateChecker
 import com.personalassistant.ui.voice.Speaker
 import com.personalassistant.ui.voice.VoiceHelper
@@ -44,7 +45,8 @@ class AppContainer(context: Context) {
     val memory = MemoryManager(db, prefs)
     val translator = Translator()
     val updateChecker = UpdateChecker(context)
-    val repository = ChatRepository(client, keyStore, prefs, db, memory, translator)
+    val search = BraveSearch()
+    val repository = ChatRepository(client, keyStore, prefs, db, memory, translator, search)
     val voice = VoiceHelper(context)
     val speaker = Speaker(context)
 }

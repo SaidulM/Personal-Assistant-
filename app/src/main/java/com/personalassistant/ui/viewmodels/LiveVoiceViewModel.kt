@@ -151,11 +151,13 @@ class LiveVoiceViewModel(
 
     private suspend fun speakAndWait(text: String): Boolean {
         val chatLang = prefs.chatLanguage.first()
+        val voiceName = prefs.voiceName.first()
         val completed = kotlinx.coroutines.withTimeoutOrNull(60000) {
             kotlinx.coroutines.suspendCancellableCoroutine<Boolean> { cont ->
                 speaker.setLanguage(
                     if (chatLang == "bn" || text.any { it in '\u0980'..'\u09FF' }) Locale("bn", "IN") else Locale.getDefault()
                 )
+                speaker.selectVoice(voiceName)
                 speaker.speak(
                     text,
                     onStart = { if (cont.isActive) _state.value = _state.value.copy(micLevel = 0.7f) },
