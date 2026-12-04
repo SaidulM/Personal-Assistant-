@@ -60,6 +60,14 @@ class SecureKeyStore(context: Context) {
         save(providerId, current)
     }
 
+    fun moveKey(providerId: String, from: Int, to: Int) {
+        val keys = getKeys(providerId).toMutableList()
+        if (from !in keys.indices || to !in keys.indices || from == to) return
+        val item = keys.removeAt(from)
+        keys.add(to, item)
+        save(providerId, keys)
+    }
+
     fun clearProvider(providerId: String) {
         prefs.edit().remove(KEY_PREFIX + providerId).apply()
     }
@@ -67,6 +75,12 @@ class SecureKeyStore(context: Context) {
     fun clearAll() {
         prefs.edit().clear().apply()
     }
+
+    fun getBraveSearchKey(): String = prefs.getString("brave_search_api_key", "").orEmpty()
+
+    fun setBraveSearchKey(key: String) { prefs.edit().putString("brave_search_api_key", key.trim()).apply() }
+
+    fun removeBraveSearchKey() { prefs.edit().remove("brave_search_api_key").apply() }
 
     /** Provider ids that have at least one saved key. */
     fun configuredProviderIds(): Set<String> =

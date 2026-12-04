@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Personal Assistant</string>
+    <string name="tab_chat">Chat</string>
+    <string name="tab_history">History</string>
+    <string name="tab_live">Live</string>
+    <string name="tab_providers">Providers</string>
+    <string name="tab_memory">Memory</string>
+    <string name="tab_settings">Settings</string>
+    <string name="title_providers">Providers &amp; API keys</string>
+    <string name="title_memory">Memory</string>
+    <string name="title_settings">Settings</string>
+    <string name="title_history">Chat history</string>
+    <string name="title_live">Live voice</string>
 </resources>

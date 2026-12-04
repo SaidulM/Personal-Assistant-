@@ -22,6 +22,8 @@ data class Provider(
     val models: List<ModelInfo>,
     /** Model used when the user picks "Auto (best model)". */
     val bestModelId: String,
+    /** Best FREE model — auto-selected when the user has not picked a model. */
+    val bestFreeModelId: String? = null,
     val keyHint: String,
     val keyHelpUrl: String,
     val requiresKey: Boolean = true,
@@ -29,6 +31,11 @@ data class Provider(
 ) {
     fun modelById(id: String): ModelInfo? = models.firstOrNull { it.id == id }
     fun bestModel(): ModelInfo = modelById(bestModelId) ?: models.first()
+    fun bestFreeModel(): ModelInfo? = bestFreeModelId?.let { modelById(it) }
+        ?: models.firstOrNull { it.isFree }
+
+    /** Default when nothing is selected: best free model, else the best model. */
+    fun defaultModel(): ModelInfo = bestFreeModel() ?: bestModel()
 }
 
 object ProviderCatalog {
@@ -40,10 +47,14 @@ object ProviderCatalog {
             description = "GPT models (paid)",
             baseUrl = "https://api.openai.com/v1",
             authStyle = AuthStyle.BEARER,
-            bestModelId = "gpt-4.1",
+            bestModelId = "gpt-6.2-astra",
             keyHint = "sk-...",
             keyHelpUrl = "https://platform.openai.com/api-keys",
             models = listOf(
+                ModelInfo("gpt-6.2-astra", "GPT-6.2 Astra", false),
+                ModelInfo("gpt-6.2-sol", "GPT-6.2 Sol", false),
+                ModelInfo("gpt-6.1-sol", "GPT-6.1 Sol", false),
+                ModelInfo("gpt-5.6", "GPT-5.6", false),
                 ModelInfo("gpt-4.1", "GPT-4.1", false, "1M"),
                 ModelInfo("gpt-4.1-mini", "GPT-4.1 mini", false, "1M"),
                 ModelInfo("gpt-4o", "GPT-4o", false, "128K"),
@@ -58,10 +69,13 @@ object ProviderCatalog {
             description = "Claude models (paid)",
             baseUrl = "https://api.anthropic.com/v1",
             authStyle = AuthStyle.ANTHROPIC,
-            bestModelId = "claude-sonnet-4-5",
+            bestModelId = "claude-opus-5-5",
             keyHint = "sk-ant-...",
             keyHelpUrl = "https://console.anthropic.com/settings/keys",
             models = listOf(
+                ModelInfo("claude-opus-5-5", "Claude Opus 5.5", false),
+                ModelInfo("claude-sonnet-5-5", "Claude Sonnet 5.5", false),
+                ModelInfo("claude-haiku-5-5", "Claude Haiku 5.5", false),
                 ModelInfo("claude-sonnet-4-5", "Claude Sonnet 4.5", false, "200K"),
                 ModelInfo("claude-opus-4-1", "Claude Opus 4.1", false, "200K"),
                 ModelInfo("claude-haiku-4-5", "Claude Haiku 4.5", false, "200K"),
@@ -74,10 +88,13 @@ object ProviderCatalog {
             description = "Free tier available, paid for Pro",
             baseUrl = "https://generativelanguage.googleapis.com/v1beta/openai",
             authStyle = AuthStyle.BEARER,
-            bestModelId = "gemini-2.5-pro",
+            bestModelId = "gemini-3.8-flash",
+            bestFreeModelId = "gemini-2.5-flash",
             keyHint = "AIza...",
             keyHelpUrl = "https://aistudio.google.com/app/apikey",
             models = listOf(
+                ModelInfo("gemini-3.8-flash", "Gemini 3.8 Flash", false),
+                ModelInfo("gemini-3.7-flash", "Gemini 3.7 Flash", false),
                 ModelInfo("gemini-2.5-pro", "Gemini 2.5 Pro", false, "1M"),
                 ModelInfo("gemini-2.5-flash", "Gemini 2.5 Flash", true, "1M"),
                 ModelInfo("gemini-2.5-flash-lite", "Gemini 2.5 Flash-Lite", true, "1M"),
@@ -91,6 +108,7 @@ object ProviderCatalog {
             baseUrl = "https://api.groq.com/openai/v1",
             authStyle = AuthStyle.BEARER,
             bestModelId = "llama-3.3-70b-versatile",
+            bestFreeModelId = "llama-3.3-70b-versatile",
             keyHint = "gsk_...",
             keyHelpUrl = "https://console.groq.com/keys",
             models = listOf(
@@ -108,10 +126,14 @@ object ProviderCatalog {
             description = "One key for many models — free and paid",
             baseUrl = "https://openrouter.ai/api/v1",
             authStyle = AuthStyle.BEARER,
-            bestModelId = "anthropic/claude-sonnet-4",
+            bestModelId = "anthropic/claude-opus-5-5",
+            bestFreeModelId = "deepseek/deepseek-chat-v3-0324:free",
             keyHint = "sk-or-v1-...",
             keyHelpUrl = "https://openrouter.ai/keys",
             models = listOf(
+                ModelInfo("anthropic/claude-opus-5-5", "Claude Opus 5.5", false),
+                ModelInfo("openai/gpt-6.2-astra", "GPT-6.2 Astra", false),
+                ModelInfo("anthropic/claude-sonnet-5-5", "Claude Sonnet 5.5", false),
                 ModelInfo("anthropic/claude-sonnet-4", "Claude Sonnet 4", false, "200K"),
                 ModelInfo("openai/gpt-4.1", "GPT-4.1", false, "1M"),
                 ModelInfo("deepseek/deepseek-chat-v3-0324", "DeepSeek V3", false, "128K"),
@@ -144,6 +166,7 @@ object ProviderCatalog {
             baseUrl = "https://api.mistral.ai/v1",
             authStyle = AuthStyle.BEARER,
             bestModelId = "mistral-large-latest",
+            bestFreeModelId = "mistral-small-latest",
             keyHint = "...",
             keyHelpUrl = "https://console.mistral.ai/api-keys",
             models = listOf(
@@ -189,6 +212,7 @@ object ProviderCatalog {
             baseUrl = "https://api.cohere.ai/compatibility/v1",
             authStyle = AuthStyle.BEARER,
             bestModelId = "command-r-plus",
+            bestFreeModelId = "command-r7b-12b",
             keyHint = "...",
             keyHelpUrl = "https://dashboard.cohere.com/api-keys",
             models = listOf(
@@ -204,6 +228,7 @@ object ProviderCatalog {
             baseUrl = "https://router.huggingface.co/v1",
             authStyle = AuthStyle.BEARER,
             bestModelId = "deepseek-ai/DeepSeek-R1",
+            bestFreeModelId = "deepseek-ai/DeepSeek-R1",
             keyHint = "hf_...",
             keyHelpUrl = "https://huggingface.co/settings/tokens",
             models = listOf(
@@ -220,6 +245,7 @@ object ProviderCatalog {
             baseUrl = "http://localhost:11434/v1",
             authStyle = AuthStyle.NONE,
             bestModelId = "llama3.1",
+            bestFreeModelId = "llama3.1",
             keyHint = "",
             keyHelpUrl = "",
             requiresKey = false,

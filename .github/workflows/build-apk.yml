@@ -1,0 +1,162 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, "arena/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK packages
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls "$ANDROID_HOME"
+          sdkmanager --version
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Generate Gradle wrapper
+        run: gradle wrapper --gradle-version 8.7
+
+      - name: Download verified offline speech engine
+        run: bash scripts/fetch-sherpa.sh
+
+      - name: Build debug APK
+        run: |
+          set -o pipefail
+          ./gradlew testDebugUnitTest assembleDebug --stacktrace 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+      - name: Annotate compiler errors
+        if: failure()
+        run: |
+          if [ -f "$RUNNER_TEMP/build.log" ]; then
+            grep -E '^e: |^Caused by:|^\* What went wrong:|^Execution failed|^A problem occurred|^> (Could not|Execution failed|Task :.* FAILED)' "$RUNNER_TEMP/build.log" | head -80 | while IFS= read -r line; do
+              echo "::error::${line//%/%25}"
+            done || true
+          fi
+
+      - name: Upload APK as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 90
+
+      - name: Publish APK to the "latest-apk" release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-apk
+          name: Latest APK (debug build)
+          prerelease: true
+          files: app/build/outputs/apk/debug/app-debug.apk
+
+  emulator-smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Generate Gradle wrapper
+        run: gradle wrapper --gradle-version 8.7
+      - name: Download verified offline speech engine
+        run: bash scripts/fetch-sherpa.sh
+      - name: Prepare verified Bengali model and audio fixture
+        run: bash scripts/prepare-bangla-test.sh
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install and test on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          disable-animations: true
+          script: bash scripts/run-emulator-tests.sh
+      - name: Annotate emulator test failures
+        if: failure()
+        run: |
+          python3 - <<'PYCODE'
+          import glob, re, xml.etree.ElementTree as ET
+          paths = glob.glob('app/build/outputs/androidTest-results/connected/**/*.xml', recursive=True)
+          for path in paths:
+              root = ET.parse(path).getroot()
+              print('::notice::Emulator test report ' + path + ' tests=' + str(root.get('tests')) + ' failures=' + str(root.get('failures')) + ' errors=' + str(root.get('errors')))
+              for case in root.iter('testcase'):
+                  for failure in list(case.findall('failure')) + list(case.findall('error')):
+                      message = (case.get('name', '') + ': ' + ''.join(failure.itertext()))[:3000]
+                      print('::error::' + message.replace('%', '%25').replace('\n', '%0A').replace('\r', '%0D'))
+          for path in ['/tmp/app-launch.log', '/tmp/app-logcat.log']:
+              try:
+                  with open(path) as f: text = f.read()
+                  if 'logcat' in path:
+                      lines = text.splitlines()
+                      indexes = [i for i, line in enumerate(lines) if 'FATAL EXCEPTION' in line]
+                      text = '\n'.join(lines[max(0, indexes[0]-1):indexes[0]+30]) if indexes else 'No AndroidRuntime crash found'
+                  print('::error::' + path + ': ' + text[-4000:].replace('%', '%25').replace('\n', '%0A').replace('\r', '%0D'))
+              except FileNotFoundError: pass
+          try:
+              with open('/tmp/android-test.log') as f:
+                  lines = f.readlines()
+              for line in lines:
+                  if re.search(r'^e: |^Execution failed|^\* What went wrong|^Caused by:|^> .*failed', line):
+                      print('::error::' + line.strip().replace('%', '%25'))
+          except FileNotFoundError:
+              print('::error::Emulator setup failed before the test script ran')
+          PYCODE
+      - name: Upload emulator test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-test-report
+          path: app/build/reports/androidTests/connected/
+          if-no-files-found: ignore
+
+  publish-preview:
+    if: github.ref == 'refs/heads/arena/c476052e-personal-assistant'
+    needs: [build, emulator-smoke]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-debug
+          path: preview
+      - name: Publish tested preview APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-preview-${{ github.sha }}
+          target_commitish: ${{ github.sha }}
+          name: Android 2.4 preview (debug APK)
+          prerelease: true
+          body: |
+            Experimental debug build. Requires Android 11 or later.
+            The debug signing key may differ from previous builds, so upgrading an existing installation may fail. Do not uninstall without understanding that locally stored data can be lost.
+            Model access and billing depend on the provider; voice and real API keys require device testing.
+          files: preview/app-debug.apk
